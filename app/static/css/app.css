@@ -176,7 +176,21 @@ a.text-link:hover { text-decoration: underline; }
    首页：左右精选滚动列（modern animated rails）
    ========================================================================== */
 .home-wrap { max-width: 1280px; margin: 0 auto; position: relative; }
-.home-center { position: relative; z-index: 1; min-width: 0; }
+.home-center { position: relative; z-index: 1; min-width: 0; max-width: 720px; margin-inline: auto; }
+/* 居中内容列背后的柔光纱罩：遮住该列背后的浮动点子，保证标题/说明/表单文字清爽 */
+.home-center::before {
+  content: "";
+  position: absolute;
+  inset: -3% -22%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 48px;
+  background: linear-gradient(to right,
+    rgba(248, 250, 252, 0),
+    rgba(248, 250, 252, .85) 20%,
+    rgba(248, 250, 252, .85) 80%,
+    rgba(248, 250, 252, 0));
+}
 .form-card { box-shadow: var(--shadow-md); border-radius: var(--radius-lg); }
 
 /* ---------- 首页：精选意见 · 浮动点子场（随机轨迹，如新点子浮现） ---------- */
