@@ -13,29 +13,39 @@
 
 <div class="row g-3 mb-4">
   <div class="col-6 col-md-4 col-xl">
-    <div class="card stat-card h-100"><div class="card-body">
-      <div class="stat-num">{{ stats.today }}</div><div class="stat-label">今日反馈</div>
-    </div></div>
+    <a class="stat-link" href="/admin/feedback">
+      <div class="card stat-card h-100"><div class="card-body">
+        <div class="stat-num">{{ stats.today }}</div><div class="stat-label">今日反馈</div>
+      </div></div>
+    </a>
   </div>
   <div class="col-6 col-md-4 col-xl">
-    <div class="card stat-card h-100"><div class="card-body">
-      <div class="stat-num text-warning">{{ stats.pending }}</div><div class="stat-label">待处理</div>
-    </div></div>
+    <a class="stat-link" href="/admin/feedback?status=pending">
+      <div class="card stat-card h-100"><div class="card-body">
+        <div class="stat-num text-warning">{{ stats.pending }}</div><div class="stat-label">待处理</div>
+      </div></div>
+    </a>
   </div>
   <div class="col-6 col-md-4 col-xl">
-    <div class="card stat-card h-100"><div class="card-body">
-      <div class="stat-num">{{ stats.processing }}</div><div class="stat-label">处理中</div>
-    </div></div>
+    <a class="stat-link" href="/admin/feedback?status=processing">
+      <div class="card stat-card h-100"><div class="card-body">
+        <div class="stat-num">{{ stats.processing }}</div><div class="stat-label">处理中</div>
+      </div></div>
+    </a>
   </div>
   <div class="col-6 col-md-4 col-xl">
-    <div class="card stat-card h-100"><div class="card-body">
-      <div class="stat-num text-success">{{ stats.resolved }}</div><div class="stat-label">已完成</div>
-    </div></div>
+    <a class="stat-link" href="/admin/feedback?status=resolved">
+      <div class="card stat-card h-100"><div class="card-body">
+        <div class="stat-num text-success">{{ stats.resolved }}</div><div class="stat-label">已完成</div>
+      </div></div>
+    </a>
   </div>
   <div class="col-6 col-md-4 col-xl">
-    <div class="card stat-card h-100"><div class="card-body">
-      <div class="stat-num text-danger">{{ stats.suspicious }}</div><div class="stat-label">异常提交</div>
-    </div></div>
+    <a class="stat-link" href="/admin/feedback">
+      <div class="card stat-card h-100"><div class="card-body">
+        <div class="stat-num text-danger">{{ stats.suspicious }}</div><div class="stat-label">异常提交</div>
+      </div></div>
+    </a>
   </div>
 </div>
 
@@ -49,8 +59,8 @@
       <thead><tr><th>编号</th><th>类型</th><th>标题/内容</th><th>状态</th><th>时间</th></tr></thead>
       <tbody>
       {% for f in recent %}
-        <tr>
-          <td class="feedback-no small">{{ f.feedback_no }}</td>
+        <tr onclick="location.href='/admin/feedback/{{ f.id }}'" style="cursor:pointer;">
+          <td class="feedback-no small text-link">{{ f.feedback_no }}</td>
           <td><span class="badge bg-light text-dark border">{{ f.category }}</span></td>
           <td class="text-truncate" style="max-width:280px;">
             {{ f.title or f.content[:40] }}
