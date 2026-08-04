@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BOVE 匿名意见箱 · 精选大屏</title>
+  <!-- 每 5 分钟自动刷新，及时呈现新加入精选的反馈 -->
+  <meta http-equiv="refresh" content="300">
+  <link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/wall.css">
+</head>
+<body class="wall-body">
+  <header class="wall-header">
+    <div class="wall-brand">BOVE · 匿名意见箱</div>
+    <div class="wall-title">精选反馈 · 倾听与回应</div>
+    <div class="wall-clock" id="wallClock">--:--</div>
+  </header>
+
+  <main class="wall-main">
+    {% if items %}
+    <div id="wallCarousel" class="carousel slide carousel-fade h-100" data-bs-ride="carousel" data-bs-interval="7000">
+      <div class="carousel-inner h-100">
+        {% for f in items %}
+        <div class="carousel-item h-100 {{ 'active' if loop.first }}">
+          <div class="wall-card">
+            <span class="wall-badge">{{ f.category }}</span>
+            {% if f.title %}<h2 class="wall-quote">{{ f.title }}</h2>{% endif %}
+            <div class="wall-content text-prewrap">{{ f.content }}</div>
+            {% if f.reply %}
+            <div class="wall-reply">
+              <div class="wall-reply-tag">💬 管理员回复</div>
+              <div class="text-prewrap">{{ f.reply }}</div>
+            </div>
+            {% endif %}
+            <div class="wall-date">{{ (f.featured_at or f.created_at) | fmt_dt("%Y-%m-%d") }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div class="wall-empty">
+      <div class="wall-empty-mark">✉</div>
+      <p>暂无精选反馈</p>
+      <p class="wall-empty-sub">管理员可在后台将高质量反馈加入精选，展示于此。</p>
+    </div>
+    {% endif %}
+  </main>
+
+  <footer class="wall-footer">本系统不记录任何身份信息 · 匿名表达，认真倾听</footer>
+
+  <script src="/static/vendor/bootstrap.bundle.min.js"></script>
+  <script>
+    // 大屏时钟
+    function tick() {
+      var d = new Date();
+      var pad = function (n) { return n < 10 ? "0" + n : n; };
+      var el = document.getElementById("wallClock");
+      if (el) el.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+    }
+    tick(); setInterval(tick, 1000);
+  </script>
+</body>
+</html>

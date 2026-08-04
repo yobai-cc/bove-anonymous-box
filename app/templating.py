@@ -36,7 +36,7 @@ templates.env.globals["status_badge_class"] = status_badge_class
 def _query_string(filters: dict, page: int) -> str:
     """保留筛选条件生成分页查询串。"""
     params = {"page": max(1, int(page))}
-    for key in ("status", "category", "q"):
+    for key in ("status", "category", "q", "featured"):
         val = (filters or {}).get(key)
         if val:
             params[key] = val

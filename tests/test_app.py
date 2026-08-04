@@ -128,6 +128,32 @@ def test_admin_login_dashboard_and_reply(client):
     assert "已完成" in q
 
 
+# ---------- 精选大屏 ----------
+
+def test_featured_showcase_and_wall(client):
+    _login(client)
+    no = _extract_no(client.post("/submit", data=VALID, headers=HTML).headers["location"])
+    listing = client.get("/admin/feedback", headers=HTML).text
+    fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
+
+    client.post(f"/admin/feedback/{fid}/reply", data={"reply": "感谢建议，已采纳。"}, headers=HTML)
+    client.post(f"/admin/feedback/{fid}/feature", data={}, headers=HTML)  # 加入精选
+
+    home = client.get("/", headers=HTML).text
+    assert "精选反馈" in home
+    assert VALID["content"] in home
+    assert "感谢建议，已采纳" in home
+
+    wall = client.get("/wall", headers=HTML).text
+    assert VALID["content"] in wall
+    assert "管理员回复" in wall
+
+    # 取消精选后首页不再展示
+    client.post(f"/admin/feedback/{fid}/feature", data={}, headers=HTML)
+    home2 = client.get("/", headers=HTML).text
+    assert VALID["content"] not in home2
+
+
 # ---------- 匿名性核验：数据库无身份字段 ----------
 
 def test_no_identity_columns_in_schema(client):

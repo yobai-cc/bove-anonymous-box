@@ -11,6 +11,45 @@
       <p class="lead">您的意见，我们认真倾听。</p>
     </div>
 
+    {% if featured %}
+    <section class="showcase mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="showcase-title mb-0">🌟 精选反馈 · 倾听与回应</h6>
+        <a href="/wall" class="text-link small" target="_blank" rel="noopener">大屏展示 ↗</a>
+      </div>
+      <div id="featuredCarousel" class="carousel slide carousel-fade" data-bs-ride="carousel" data-bs-interval="5500">
+        <div class="carousel-inner">
+          {% for f in featured %}
+          <div class="carousel-item {{ 'active' if loop.first }}">
+            <div class="showcase-card">
+              <span class="badge bg-light text-dark border mb-2">{{ f.category }}</span>
+              {% if f.title %}<div class="showcase-quote">{{ f.title }}</div>{% endif %}
+              <div class="showcase-content text-prewrap">{{ f.content }}</div>
+              {% if f.reply %}
+              <div class="showcase-reply">
+                <span class="showcase-reply-tag">管理员回复</span>
+                <div class="text-prewrap">{{ f.reply }}</div>
+              </div>
+              {% endif %}
+              <div class="showcase-date">{{ f.featured_at or f.created_at | fmt_dt }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% if featured|length > 1 %}
+        <button class="carousel-control-prev" type="button" data-bs-target="#featuredCarousel" data-bs-slide="prev">
+          <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+          <span class="visually-hidden">上一个</span>
+        </button>
+        <button class="carousel-control-next" type="button" data-bs-target="#featuredCarousel" data-bs-slide="next">
+          <span class="carousel-control-next-icon" aria-hidden="true"></span>
+          <span class="visually-hidden">下一个</span>
+        </button>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
     <div class="privacy-note mb-4">
       🔒 本系统不会记录您的姓名、账号、IP、设备等任何身份信息，请放心表达。
     </div>

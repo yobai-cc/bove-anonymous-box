@@ -30,7 +30,23 @@ def get_db():
 
 
 def init_db() -> None:
-    """创建所有表（导入 models 以注册到 Base.metadata）。"""
+    """创建所有表（导入 models 以注册到 Base.metadata），并补齐新增列以兼容旧库。"""
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _ensure_columns()
+
+
+def _ensure_columns() -> None:
+    """对已存在的旧库做轻量迁移（CREATE 不改既有表结构）。"""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    if "feedback" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("feedback")}
+    with engine.begin() as conn:
+        if "featured" not in cols:
+            conn.execute(text("ALTER TABLE feedback ADD COLUMN featured BOOLEAN DEFAULT 0"))
+        if "featured_at" not in cols:
+            conn.execute(text("ALTER TABLE feedback ADD COLUMN featured_at DATETIME"))

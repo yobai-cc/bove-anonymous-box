@@ -54,6 +54,7 @@
           <td><span class="badge bg-light text-dark border">{{ f.category }}</span></td>
           <td class="text-truncate" style="max-width:280px;">
             {{ f.title or f.content[:40] }}
+            {% if f.featured %}<span class="badge-status badge-featured ms-1">精选</span>{% endif %}
             {% if f.suspicious %}<span class="badge-status st-suspicious ms-1">异常</span>{% endif %}
           </td>
           <td><span class="badge-status {{ status_badge_class(f.status) }}">{{ STATUS_LABELS[f.status] }}</span></td>

@@ -21,7 +21,22 @@ from app.templating import templates
 router = APIRouter()
 
 
-def _render_index(request: Request, error: str | None = None, form: dict | None = None, show_captcha: bool = False):
+def _featured_items(db: Session, limit: int = 10):
+    return db.scalars(
+        select(Feedback)
+        .where(Feedback.featured.is_(True))
+        .order_by(Feedback.featured_at.desc())
+        .limit(limit)
+    ).all()
+
+
+def _render_index(
+    request: Request,
+    db: Session,
+    error: str | None = None,
+    form: dict | None = None,
+    show_captcha: bool = False,
+):
     if show_captcha and not request.session.get("captcha_question"):
         captcha_service.generate_captcha(request.session)
     question = request.session.get("captcha_question") if show_captcha else None
@@ -35,6 +50,7 @@ def _render_index(request: Request, error: str | None = None, form: dict | None 
             "form": form or {},
             "show_captcha": show_captcha,
             "captcha_question": question,
+            "featured": _featured_items(db),
         },
     )
 
@@ -43,7 +59,16 @@ def _render_index(request: Request, error: str | None = None, form: dict | None 
 def index(request: Request, db: Session = Depends(get_db)):
     anon, token = resolve_anonymous(request, db)
     show_captcha = bool(request.session.get("captcha_required"))
-    resp = _render_index(request, show_captcha=show_captcha)
+    resp = _render_index(request, db, show_captcha=show_captcha)
+    return set_anonymous_cookie(resp, token)
+
+
+@router.get("/wall")
+def wall(request: Request, db: Session = Depends(get_db)):
+    """全屏大屏：轮播展示管理员精选反馈与回复（适合办公室电视展示）。"""
+    anon, token = resolve_anonymous(request, db)
+    items = _featured_items(db, limit=50)
+    resp = templates.TemplateResponse(request, "wall.html", {"items": items})
     return set_anonymous_cookie(resp, token)
 
 
@@ -66,13 +91,13 @@ def submit(
     # 1) 基本校验
     err = schemas.validate_submission(category, title, content)
     if err:
-        return set_anonymous_cookie(_render_index(request, error=err, form=form, show_captcha=show_captcha), token)
+        return set_anonymous_cookie(_render_index(request, db, error=err, form=form, show_captcha=show_captcha), token)
 
     # 2) 四级防重复
     result = check_duplicate(db, anon, title, content, request.session, captcha)
     if not result.allowed:
         return set_anonymous_cookie(
-            _render_index(request, error=result.reason, form=form, show_captcha=result.require_captcha or show_captcha),
+            _render_index(request, db, error=result.reason, form=form, show_captcha=result.require_captcha or show_captcha),
             token,
         )
 
@@ -110,7 +135,7 @@ def submit(
     if feedback is None or feedback_no is None:
         db.rollback()
         return set_anonymous_cookie(
-            _render_index(request, error="系统繁忙，请稍后重试", form=form, show_captcha=show_captcha),
+            _render_index(request, db, error="系统繁忙，请稍后重试", form=form, show_captcha=show_captcha),
             token,
         )
 

@@ -54,6 +54,23 @@
 
   <div class="col-lg-4">
     <div class="card mb-3">
+      <div class="card-header">首页大屏精选</div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          加入精选后，该反馈（含管理员回复）将在首页「精选反馈」轮播与
+          <a href="/wall" target="_blank" rel="noopener">大屏 /wall</a> 公开展示。
+        </p>
+        <form method="post" action="/admin/feedback/{{ feedback.id }}/feature">
+          {% if feedback.featured %}
+          <button class="btn btn-secondary btn-sm w-100">★ 已精选 · 点击取消</button>
+          {% else %}
+          <button class="btn btn-warning btn-sm w-100">☆ 加入精选</button>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+
+    <div class="card mb-3">
       <div class="card-header">状态管理</div>
       <div class="card-body">
         <form method="post" action="/admin/feedback/{{ feedback.id }}/status" class="d-flex gap-2">

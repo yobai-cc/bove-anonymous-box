@@ -107,3 +107,35 @@ a.text-link { color: var(--bove-accent); text-decoration: none; }
 a.text-link:hover { text-decoration: underline; }
 
 .text-prewrap { white-space: pre-wrap; word-break: break-word; }
+
+/* 首页精选展示（轮播） */
+.showcase-title { color: var(--bove-primary-dark); font-weight: 700; letter-spacing: .5px; }
+.showcase .carousel { border-radius: 16px; overflow: hidden; }
+.showcase-card {
+  background: linear-gradient(135deg, #ffffff 0%, #f3f8ff 100%);
+  border: 1px solid var(--bove-border);
+  border-radius: 16px;
+  padding: 1.6rem 1.8rem;
+  min-height: 150px;
+}
+.showcase-quote { font-weight: 700; font-size: 1.15rem; color: var(--bove-primary-dark); margin-bottom: .35rem; }
+.showcase-content { color: #3a4757; line-height: 1.6; }
+.showcase-reply {
+  margin-top: .9rem; padding: .85rem 1rem; border-radius: 12px;
+  background: #eaf3fb; border-left: 4px solid var(--bove-accent);
+}
+.showcase-reply-tag {
+  display: inline-block; font-size: .8rem; font-weight: 700; color: var(--bove-accent);
+  margin-bottom: .25rem;
+}
+.showcase-reply .text-prewrap { color: #2b3a4b; }
+.showcase-date { color: var(--bove-muted); font-size: .8rem; margin-top: .8rem; text-align: right; }
+.showcase .carousel-control-prev,
+.showcase .carousel-control-next { width: 6%; opacity: .55; }
+.showcase .carousel-control-prev-icon,
+.showcase .carousel-control-next-icon {
+  filter: invert(20%) sepia(60%) saturate(2400%) hue-rotate(190deg);
+}
+
+/* 精选徽章（后台列表/概览） */
+.badge-featured { background: #fff4d6; color: #9a6a00; border: 1px solid #f0d488; }

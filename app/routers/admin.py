@@ -90,6 +90,7 @@ def feedback_list(
     status: str = "",
     category: str = "",
     q: str = "",
+    featured: str = "",
     page: int = 1,
     db: Session = Depends(get_db),
 ):
@@ -104,6 +105,8 @@ def feedback_list(
     if q:
         like = f"%{q}%"
         stmt = stmt.where(or_(Feedback.title.ilike(like), Feedback.content.ilike(like)))
+    if featured == "1":
+        stmt = stmt.where(Feedback.featured.is_(True))
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     items = db.scalars(
@@ -118,7 +121,7 @@ def feedback_list(
             "items": items,
             "categories": CATEGORIES,
             "statuses": STATUSES,
-            "filters": {"status": status, "category": category, "q": q},
+            "filters": {"status": status, "category": category, "q": q, "featured": featured},
             "page": page,
             "pages": pages,
             "total": total,
@@ -207,3 +210,24 @@ def delete(
     db.delete(fb)
     db.commit()
     return RedirectResponse(url="/admin/feedback", status_code=303)
+
+
+@router.post("/feedback/{fid}/feature")
+def toggle_feature(
+    request: Request,
+    fid: int,
+    admin: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """加入/取消 精选（首页大屏展示）。"""
+    fb = db.get(Feedback, fid)
+    if not fb:
+        raise HTTPException(status_code=404, detail="反馈不存在")
+    fb.featured = not fb.featured
+    fb.featured_at = datetime.utcnow() if fb.featured else None
+    db.add(FeedbackLog(
+        feedback_id=fid, operator=admin,
+        action="feature" if fb.featured else "unfeature",
+    ))
+    db.commit()
+    return RedirectResponse(url=f"/admin/feedback/{fid}", status_code=303)
