@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}BOVE 匿名意见箱{% endblock %}</title>
+  <link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark site-navbar">
+  <div class="container">
+    <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+      <span class="brand-mark">B</span>
+      <span class="brand-text">BOVE&nbsp;匿名意见箱</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
+        <li class="nav-item"><a class="nav-link" href="/">提交意见</a></li>
+        <li class="nav-item"><a class="nav-link" href="/query">查询进度</a></li>
+        {% block nav_extra %}{% endblock %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container py-4 py-lg-5">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container text-center small">
+    本系统不会记录您的姓名、账号、IP 等任何身份信息 · &copy; BOVE
+  </div>
+</footer>
+
+<script src="/static/vendor/bootstrap.bundle.min.js"></script>
+<script src="/static/js/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

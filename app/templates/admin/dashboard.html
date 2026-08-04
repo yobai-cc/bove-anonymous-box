@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}管理后台 · BOVE 匿名意见箱{% endblock %}
+{% block nav_extra %}
+<li class="nav-item"><a class="nav-link active" href="/admin">管理后台</a></li>
+<li class="nav-item"><a class="nav-link" href="/admin/logout">退出 ({{ admin }})</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <h2 class="admin-title mb-0">概览</h2>
+  <a href="/admin/feedback" class="btn btn-outline-secondary btn-sm">查看全部反馈</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl">
+    <div class="card stat-card h-100"><div class="card-body">
+      <div class="stat-num">{{ stats.today }}</div><div class="stat-label">今日反馈</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="card stat-card h-100"><div class="card-body">
+      <div class="stat-num text-warning">{{ stats.pending }}</div><div class="stat-label">待处理</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="card stat-card h-100"><div class="card-body">
+      <div class="stat-num">{{ stats.processing }}</div><div class="stat-label">处理中</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="card stat-card h-100"><div class="card-body">
+      <div class="stat-num text-success">{{ stats.resolved }}</div><div class="stat-label">已完成</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="card stat-card h-100"><div class="card-body">
+      <div class="stat-num text-danger">{{ stats.suspicious }}</div><div class="stat-label">异常提交</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>最新反馈</span>
+    <a href="/admin/feedback" class="text-link small">全部</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>编号</th><th>类型</th><th>标题/内容</th><th>状态</th><th>时间</th></tr></thead>
+      <tbody>
+      {% for f in recent %}
+        <tr>
+          <td class="feedback-no small">{{ f.feedback_no }}</td>
+          <td><span class="badge bg-light text-dark border">{{ f.category }}</span></td>
+          <td class="text-truncate" style="max-width:280px;">
+            {{ f.title or f.content[:40] }}
+            {% if f.suspicious %}<span class="badge-status st-suspicious ms-1">异常</span>{% endif %}
+          </td>
+          <td><span class="badge-status {{ status_badge_class(f.status) }}">{{ STATUS_LABELS[f.status] }}</span></td>
+          <td class="text-muted small">{{ f.created_at | fmt_dt }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-4">暂无反馈</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

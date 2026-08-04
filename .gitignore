@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 环境与密钥
+.env
+data/*.db
+data/*.db-journal
+data/admin_password.txt
+
+# 编辑器/系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 测试/缓存
+.pytest_cache/
+.coverage
+htmlcov/

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}反馈列表 · 管理后台{% endblock %}
+{% block nav_extra %}
+<li class="nav-item"><a class="nav-link active" href="/admin">管理后台</a></li>
+<li class="nav-item"><a class="nav-link" href="/admin/logout">退出 ({{ admin }})</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h2 class="admin-title mb-0">反馈列表 <span class="text-muted fs-6">共 {{ total }} 条</span></h2>
+  <a href="/admin" class="btn btn-outline-secondary btn-sm">返回概览</a>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" action="/admin/feedback" class="row g-2 align-items-end">
+      <div class="col-sm-6 col-md-3">
+        <label class="form-label small mb-1">状态</label>
+        <select name="status" class="form-select form-select-sm">
+          <option value="">全部</option>
+          {% for s in statuses %}
+          <option value="{{ s }}" {{ 'selected' if filters.status == s }}>{{ STATUS_LABELS[s] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-md-3">
+        <label class="form-label small mb-1">类型</label>
+        <select name="category" class="form-select form-select-sm">
+          <option value="">全部</option>
+          {% for c in categories %}
+          <option value="{{ c }}" {{ 'selected' if filters.category == c }}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-12 col-md-4">
+        <label class="form-label small mb-1">关键词</label>
+        <input name="q" class="form-control form-control-sm" value="{{ filters.q }}" placeholder="标题/内容">
+      </div>
+      <div class="col-md-2 d-grid">
+        <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>编号</th><th>类型</th><th>标题/内容</th><th>状态</th><th>是否需回复</th><th>时间</th></tr></thead>
+      <tbody>
+      {% for f in items %}
+        <tr onclick="location.href='/admin/feedback/{{ f.id }}'" style="cursor:pointer;">
+          <td class="feedback-no small">{{ f.feedback_no }}</td>
+          <td><span class="badge bg-light text-dark border">{{ f.category }}</span></td>
+          <td class="text-truncate" style="max-width:300px;">
+            {{ f.title or f.content[:40] }}
+            {% if f.suspicious %}<span class="badge-status st-suspicious ms-1">异常</span>{% endif %}
+          </td>
+          <td><span class="badge-status {{ status_badge_class(f.status) }}">{{ STATUS_LABELS[f.status] }}</span></td>
+          <td>{{ '是' if f.need_reply else '—' }}</td>
+          <td class="text-muted small">{{ f.created_at | fmt_dt }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-4">没有符合条件的反馈</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <div class="card-footer d-flex justify-content-between align-items-center">
+    <span class="text-muted small">第 {{ page }} / {{ pages }} 页</span>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {{ 'disabled' if page <= 1 }}">
+          <a class="page-link" href="?{{ _qs(filters, page-1) }}">上一页</a>
+        </li>
+        <li class="page-item {{ 'disabled' if page >= pages }}">
+          <a class="page-link" href="?{{ _qs(filters, page+1) }}">下一页</a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

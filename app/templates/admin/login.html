@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}管理员登录 · BOVE 匿名意见箱{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-5 col-xl-4">
+    <div class="card login-card">
+      <div class="card-body p-4">
+        <h3 class="admin-title mb-1">管理员登录</h3>
+        <p class="text-muted small mb-3">仅授权人员可访问后台。</p>
+        {% if error %}
+        <div class="alert alert-danger py-2">{{ error }}</div>
+        {% endif %}
+        <form method="post" action="/admin/login">
+          <input type="hidden" name="next" value="{{ next }}">
+          <div class="mb-3">
+            <label class="form-label">用户名</label>
+            <input name="username" class="form-control" required autofocus>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">密码</label>
+            <input name="password" type="password" class="form-control" required>
+          </div>
+          <button class="btn btn-primary w-100" type="submit">登录</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
