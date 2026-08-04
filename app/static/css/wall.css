@@ -10,6 +10,10 @@
   overflow: hidden;
 }
 
+/* 浮动点子背景层（居于轮播等内容之下，仅填充空白区域） */
+.wall-ideas { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: .85; }
+.wall-header, .wall-main, .wall-footer { position: relative; z-index: 1; }
+
 .wall-header {
   display: flex;
   align-items: center;

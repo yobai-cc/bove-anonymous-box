@@ -1,0 +1,24 @@
+{# 共享宏：一条浮动「点子」，随机出现位置与轨迹，如新点子浮现又散去。
+   theme: 'light'（首页浅色）/ 'dark'（大屏深色） #}
+{% macro bubble(f, idx, theme='light') %}
+{% set left  = range(2, 95) | random %}
+{% set top   = range(5, 92) | random %}
+{% set dur   = range(18, 31) | random %}
+{% set delay = range(-25, 1) | random %}
+{% set dx    = range(-70, 71) | random %}
+{% set dy    = range(-90, 41) | random %}
+{% set dx2   = range(-70, 71) | random %}
+{% set dy2   = range(-140, -50) | random %}
+<div class="idea"
+     style="--left:{{ left }}%;--top:{{ top }}%;--dur:{{ dur }}s;--delay:{{ delay }}s;
+            --dx:{{ dx }}px;--dy:{{ dy }}px;--dx2:{{ dx2 }}px;--dy2:{{ dy2 }}px;">
+  <div class="idea-inner">
+    <div class="idea-bubble {{ 'alt' if idx % 2 else '' }} {{ 'idea-bubble--dark' if theme == 'dark' else '' }}">
+      <span class="idea-cat">{{ f.category }}</span>
+      {% if f.title %}<div class="idea-q">{{ f.title }}</div>{% endif %}
+      <p class="idea-text">{{ f.content }}</p>
+      {% if f.reply %}<span class="idea-reply">💬 {{ f.reply }}</span>{% endif %}
+    </div>
+  </div>
+</div>
+{% endmacro %}

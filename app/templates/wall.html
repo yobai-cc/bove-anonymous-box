@@ -1,3 +1,4 @@
+{% import "_ideas.html" as ideas %}
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -11,6 +12,12 @@
   <link rel="stylesheet" href="/static/css/wall.css">
 </head>
 <body class="wall-body">
+  {% if items %}
+  <div class="wall-ideas" aria-hidden="true">
+    {% for f in items[:12] %}{{ ideas.bubble(f, loop.index0, theme='dark') }}{% endfor %}
+  </div>
+  {% endif %}
+
   <header class="wall-header">
     <div class="wall-brand">BOVE · 匿名意见箱</div>
     <div class="wall-title">精选反馈 · 倾听与回应</div>

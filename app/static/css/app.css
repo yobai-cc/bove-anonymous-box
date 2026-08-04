@@ -48,7 +48,7 @@ body {
   background-attachment: fixed;
 }
 
-main { flex: 1 0 auto; }
+main { flex: 1 0 auto; position: relative; z-index: 1; }
 
 a { color: var(--sky-d); }
 
@@ -59,6 +59,7 @@ a { color: var(--sky-d); }
   -webkit-backdrop-filter: saturate(180%) blur(14px);
   border-bottom: 1px solid var(--line);
   box-shadow: 0 1px 0 rgba(15, 23, 42, .02);
+  z-index: 1020;
 }
 .site-navbar .navbar-brand { font-weight: 800; letter-spacing: .5px; color: var(--ink); }
 .brand-mark {
@@ -81,7 +82,7 @@ a { color: var(--sky-d); }
 .navbar-toggler:focus { box-shadow: 0 0 0 .2rem rgba(56, 189, 248, .25); }
 
 /* ---------- 页脚 ---------- */
-.site-footer { color: var(--muted); padding: 1.5rem 0; font-size: .9rem; }
+.site-footer { color: var(--muted); padding: 1.5rem 0; font-size: .9rem; position: relative; z-index: 1; }
 
 /* ---------- 卡片 ---------- */
 .card {
@@ -180,8 +181,8 @@ a.text-link:hover { text-decoration: underline; }
 
 /* ---------- 首页：精选意见 · 浮动点子场（随机轨迹，如新点子浮现） ---------- */
 .ideas-field {
-  position: absolute;
-  inset: -40px 0 0 0;
+  position: fixed;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
@@ -219,6 +220,19 @@ a.text-link:hover { text-decoration: underline; }
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .idea-reply { display: block; margin-top: .4rem; font-size: .78rem; color: var(--mint-d); }
+
+/* 深色变体（大屏氛围） */
+.idea-bubble--dark {
+  background: rgba(15, 23, 42, .42);
+  border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 8px 30px rgba(56, 189, 248, .22);
+}
+.idea-bubble--dark.idea-bubble { color: #d7e6f7; }
+.idea-bubble--dark .idea-cat { color: #7dd3fc; background: rgba(56, 189, 248, .18); }
+.idea-bubble--dark.alt .idea-cat { color: #6ee7b7; background: rgba(52, 211, 153, .18); }
+.idea-bubble--dark .idea-q { color: #f1f7ff; }
+.idea-bubble--dark .idea-text { color: #c3d6ea; }
+.idea-bubble--dark .idea-reply { color: #6ee7b7; }
 
 /* 漂浮 + 淡入淡出 + 随机位移（值由模板内联 --dx/--dy/--dx2/--dy2 注入） */
 @keyframes ideaPath {

@@ -1,38 +1,15 @@
 {% extends "base.html" %}
+{% import "_ideas.html" as ideas %}
 {% block title %}BOVE 匿名意见箱 · 提交意见{% endblock %}
-
-{# 一条浮动「点子」：随机出现位置与轨迹，如新点子浮现又散去 #}
-{% macro idea_bubble(f, idx) %}
-{% set left = range(4, 88) | random %}
-{% set top  = range(8, 80) | random %}
-{% set dur  = range(17, 28) | random %}
-{% set delay = range(-22, 1) | random %}
-{% set dx   = range(-60, 61) | random %}
-{% set dy   = range(-80, 31) | random %}
-{% set dx2  = range(-60, 61) | random %}
-{% set dy2  = range(-130, -40) | random %}
-<div class="idea"
-     style="--left:{{ left }}%;--top:{{ top }}%;--dur:{{ dur }}s;--delay:{{ delay }}s;
-            --dx:{{ dx }}px;--dy:{{ dy }}px;--dx2:{{ dx2 }}px;--dy2:{{ dy2 }}px;">
-  <div class="idea-inner">
-    <div class="idea-bubble {{ 'alt' if idx % 2 else '' }}">
-      <span class="idea-cat">{{ f.category }}</span>
-      {% if f.title %}<div class="idea-q">{{ f.title }}</div>{% endif %}
-      <p class="idea-text">{{ f.content }}</p>
-      {% if f.reply %}<span class="idea-reply">💬 {{ f.reply }}</span>{% endif %}
-    </div>
-  </div>
-</div>
-{% endmacro %}
 
 {% block content %}
 <div class="home-wrap">
 
   {% if featured %}
   <div class="ideas-field" aria-hidden="true">
-    {% for f in featured %}{{ idea_bubble(f, loop.index0) }}{% endfor %}
-    {% if featured|length < 7 %}
-      {% for f in featured %}{{ idea_bubble(f, loop.index0 + 9) }}{% endfor %}
+    {% for f in featured %}{{ ideas.bubble(f, loop.index0) }}{% endfor %}
+    {% if featured|length < 10 %}
+      {% for f in featured %}{{ ideas.bubble(f, loop.index0 + 50) }}{% endfor %}
     {% endif %}
   </div>
   {% endif %}
