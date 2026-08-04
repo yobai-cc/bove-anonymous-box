@@ -140,7 +140,7 @@ def test_featured_showcase_and_wall(client):
     client.post(f"/admin/feedback/{fid}/feature", data={}, headers=HTML)  # 加入精选
 
     home = client.get("/", headers=HTML).text
-    assert "精选反馈" in home
+    assert "feed-chip" in home  # 首页左右滚动列已渲染
     assert VALID["content"] in home
     assert "感谢建议，已采纳" in home
 

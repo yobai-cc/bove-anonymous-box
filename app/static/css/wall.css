@@ -69,7 +69,7 @@
 .wall-reply {
   align-self: center;
   width: min(900px, 92%);
-  background: linear-gradient(180deg, #1d6fb5, #1b5a99);
+  background: linear-gradient(135deg, #0ea5e9, #10b981);
   border-radius: 18px;
   padding: 1.3rem 1.8rem;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .35);

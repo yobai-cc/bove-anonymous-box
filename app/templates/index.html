@@ -1,116 +1,109 @@
 {% extends "base.html" %}
 {% block title %}BOVE 匿名意见箱 · 提交意见{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-lg-8 col-xl-7">
+{# 左右滚动列里每条精选卡片 #}
+{% macro feed_chip(f) %}
+<div class="feed-chip">
+  <span class="feed-chip-cat">{{ f.category }}</span>
+  {% if f.title %}<div class="feed-chip-q">{{ f.title }}</div>{% endif %}
+  <p class="feed-chip-text">{{ f.content }}</p>
+  {% if f.reply %}<span class="feed-chip-reply">💬 {{ f.reply }}</span>{% endif %}
+</div>
+{% endmacro %}
 
-    <div class="hero">
-      <div class="shield" aria-hidden="true">✉</div>
-      <h1>匿名意见箱</h1>
-      <p class="lead">您的意见，我们认真倾听。</p>
-    </div>
+{% block content %}
+<div class="home-wrap">
+  <div class="hero">
+    <div class="shield" aria-hidden="true">✉</div>
+    <h1>匿名意见箱</h1>
+    <p class="lead">您的意见，我们认真倾听。</p>
+  </div>
+
+  <div class="home-stage">
 
     {% if featured %}
-    <section class="showcase mb-4">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h6 class="showcase-title mb-0">🌟 精选反馈 · 倾听与回应</h6>
-        <a href="/wall" class="text-link small" target="_blank" rel="noopener">大屏展示 ↗</a>
+    <aside class="feed-rail feed-rail-left" aria-hidden="true">
+      <div class="feed-track">
+        {% for f in featured %}{{ feed_chip(f) }}{% endfor %}
+        {% for f in featured %}{{ feed_chip(f) }}{% endfor %}
       </div>
-      <div id="featuredCarousel" class="carousel slide carousel-fade" data-bs-ride="carousel" data-bs-interval="5500">
-        <div class="carousel-inner">
-          {% for f in featured %}
-          <div class="carousel-item {{ 'active' if loop.first }}">
-            <div class="showcase-card">
-              <span class="badge bg-light text-dark border mb-2">{{ f.category }}</span>
-              {% if f.title %}<div class="showcase-quote">{{ f.title }}</div>{% endif %}
-              <div class="showcase-content text-prewrap">{{ f.content }}</div>
-              {% if f.reply %}
-              <div class="showcase-reply">
-                <span class="showcase-reply-tag">管理员回复</span>
-                <div class="text-prewrap">{{ f.reply }}</div>
-              </div>
-              {% endif %}
-              <div class="showcase-date">{{ f.featured_at or f.created_at | fmt_dt }}</div>
+    </aside>
+    {% endif %}
+
+    <section class="home-center">
+      <div class="privacy-note mb-3">
+        🔒 本系统不会记录您的姓名、账号、IP、设备等任何身份信息，请放心表达。
+      </div>
+
+      {% if error %}
+      <div class="alert alert-danger py-2" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <div class="card form-card">
+        <div class="card-body p-4 p-lg-5">
+          <form method="post" action="/submit" autocomplete="off" novalidate>
+
+            <div class="mb-3">
+              <label class="form-label" for="category">反馈类型 <span class="text-danger">*</span></label>
+              <select class="form-select" id="category" name="category" required>
+                <option value="">— 请选择 —</option>
+                {% for c in categories %}
+                <option value="{{ c }}" {{ 'selected' if form.get('category') == c }}>{{ c }}</option>
+                {% endfor %}
+              </select>
             </div>
-          </div>
-          {% endfor %}
+
+            <div class="mb-3">
+              <label class="form-label" for="title">标题 <span class="text-muted small">（可选）</span></label>
+              <input type="text" class="form-control" id="title" name="title" maxlength="200"
+                     value="{{ form.get('title', '') }}" placeholder="一句话概括您的建议或问题">
+            </div>
+
+            <div class="mb-1">
+              <label class="form-label" for="content">详细内容 <span class="text-danger">*</span></label>
+              <textarea class="form-control" id="content" name="content" rows="7"
+                        data-maxlength="{{ content_max }}" required
+                        placeholder="请描述具体情况、您的建议或期望（10 ~ 5000 字符）">{{ form.get('content', '') }}</textarea>
+              <div class="char-counter"><span data-charcounter>0 / {{ content_max }}</span></div>
+            </div>
+
+            <div class="form-check my-3">
+              <input class="form-check-input" type="checkbox" value="true" id="need_reply" name="need_reply"
+                     {{ 'checked' if form.get('need_reply') }}>
+              <label class="form-check-label" for="need_reply">希望得到回复（可在下方凭编号查询处理进度与回复）</label>
+            </div>
+
+            {% if show_captcha and captcha_question %}
+            <div class="mb-3 p-3 rounded-3" style="background:var(--surface-2);">
+              <label class="form-label" for="captcha">安全验证：请计算 <span class="feedback-no">{{ captcha_question }}</span> = ?</label>
+              <input type="text" inputmode="numeric" class="form-control" id="captcha" name="captcha"
+                     autocomplete="off" required placeholder="输入计算结果">
+              <small class="text-muted">为防止刷屏，请完成验证。</small>
+            </div>
+            {% endif %}
+
+            <div class="d-grid gap-2 mt-2">
+              <button type="submit" class="btn btn-primary btn-lg">匿名提交</button>
+            </div>
+          </form>
         </div>
-        {% if featured|length > 1 %}
-        <button class="carousel-control-prev" type="button" data-bs-target="#featuredCarousel" data-bs-slide="prev">
-          <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-          <span class="visually-hidden">上一个</span>
-        </button>
-        <button class="carousel-control-next" type="button" data-bs-target="#featuredCarousel" data-bs-slide="next">
-          <span class="carousel-control-next-icon" aria-hidden="true"></span>
-          <span class="visually-hidden">下一个</span>
-        </button>
-        {% endif %}
       </div>
+
+      <p class="text-center mt-3 mb-0 text-muted small">
+        提交后将获得一个反馈编号，可凭编号在 <a class="text-link" href="/query">查询进度</a> 中查看处理情况。
+        {% if featured %}<br>两侧为最近被精选的反馈与回复。{% endif %}
+      </p>
     </section>
-    {% endif %}
 
-    <div class="privacy-note mb-4">
-      🔒 本系统不会记录您的姓名、账号、IP、设备等任何身份信息，请放心表达。
-    </div>
-
-    {% if error %}
-    <div class="alert alert-danger py-2" role="alert">{{ error }}</div>
-    {% endif %}
-
-    <div class="card">
-      <div class="card-body p-4">
-        <form method="post" action="/submit" autocomplete="off" novalidate>
-
-          <div class="mb-3">
-            <label class="form-label" for="category">反馈类型 <span class="text-danger">*</span></label>
-            <select class="form-select" id="category" name="category" required>
-              <option value="">— 请选择 —</option>
-              {% for c in categories %}
-              <option value="{{ c }}" {{ 'selected' if form.get('category') == c }}>{{ c }}</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label" for="title">标题 <span class="text-muted small">（可选）</span></label>
-            <input type="text" class="form-control" id="title" name="title" maxlength="200"
-                   value="{{ form.get('title', '') }}" placeholder="一句话概括您的建议或问题">
-          </div>
-
-          <div class="mb-1">
-            <label class="form-label" for="content">详细内容 <span class="text-danger">*</span></label>
-            <textarea class="form-control" id="content" name="content" rows="7"
-                      data-maxlength="{{ content_max }}" required
-                      placeholder="请描述具体情况、您的建议或期望（10 ~ 5000 字符）">{{ form.get('content', '') }}</textarea>
-            <div class="char-counter"><span data-charcounter>0 / {{ content_max }}</span></div>
-          </div>
-
-          <div class="form-check my-3">
-            <input class="form-check-input" type="checkbox" value="true" id="need_reply" name="need_reply"
-                   {{ 'checked' if form.get('need_reply') }}>
-            <label class="form-check-label" for="need_reply">希望得到回复（可在下方凭编号查询处理进度与回复）</label>
-          </div>
-
-          {% if show_captcha and captcha_question %}
-          <div class="mb-3 p-3 rounded border">
-            <label class="form-label" for="captcha">安全验证：请计算 <span class="feedback-no">{{ captcha_question }}</span> = ?</label>
-            <input type="text" inputmode="numeric" class="form-control" id="captcha" name="captcha"
-                   autocomplete="off" required placeholder="输入计算结果">
-            <small class="text-muted">为防止刷屏，请完成验证。</small>
-          </div>
-          {% endif %}
-
-          <div class="d-grid gap-2 mt-2">
-            <button type="submit" class="btn btn-primary btn-lg">匿名提交</button>
-          </div>
-        </form>
+    {% if featured %}
+    <aside class="feed-rail feed-rail-right" aria-hidden="true">
+      <div class="feed-track">
+        {% for f in featured %}{{ feed_chip(f) }}{% endfor %}
+        {% for f in featured %}{{ feed_chip(f) }}{% endfor %}
       </div>
-    </div>
+    </aside>
+    {% endif %}
 
-    <p class="text-center mt-3 mb-0 text-muted small">
-      提交后将获得一个反馈编号，可凭编号在 <a class="text-link" href="/query">查询进度</a> 中查看处理情况。
-    </p>
   </div>
 </div>
 {% endblock %}
