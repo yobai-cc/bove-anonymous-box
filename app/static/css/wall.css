@@ -98,7 +98,7 @@
 .wall-empty-sub { color: #94a3b8; }
 
 .wall-footer {
-  text-align: center;
+  display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap;
   padding: 1rem;
   color: #64748b;
   font-size: .95rem;
@@ -107,7 +107,7 @@
   z-index: 1;
 }
 .wall-footer a { color: #0284c7; text-decoration: none; font-weight: 600; }
-.wall-footer a:hover { text-decoration: underline; }
+.wall-footer a:hover { color: #0f172a; }
 
 /* 浮动点子背景层（居于轮播等内容之下，仅填充空白区域） */
 .wall-ideas { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: .9; }
