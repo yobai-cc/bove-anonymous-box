@@ -1,5 +1,6 @@
 """BOVE 匿名意见箱 - 功能与匿名性测试。"""
 import re
+from urllib.parse import parse_qs, urlparse
 
 FEEDBACK_NO_RE = re.compile(r"BOVE-\d{8}-\d{6}")
 HTML = {"Accept": "text/html"}
@@ -7,8 +8,16 @@ HTML = {"Accept": "text/html"}
 VALID = {"category": "工作环境", "title": "空调", "content": "办公区空调制冷效果不佳，希望安排检修。"}
 
 
+def _q(location: str):
+    return parse_qs(urlparse(location).query)
+
+
 def _extract_no(location: str) -> str:
-    return location.split("no=", 1)[1]
+    return _q(location)["no"][0]
+
+
+def _extract_key(location: str) -> str:
+    return _q(location)["k"][0]
 
 
 # ---------- 基础 ----------
@@ -33,13 +42,13 @@ def test_content_too_short(client):
 # ---------- 提交与编号 ----------
 
 def test_submit_success_and_number_format(client):
-    r = client.post("/submit", data=VALID, headers=HTML)
-    assert r.status_code == 303
-    assert r.headers["location"].startswith("/success?no=")
-    no = _extract_no(r.headers["location"])
+    loc = client.post("/submit", data=VALID, headers=HTML).headers["location"]
+    assert loc.startswith("/success?no=")
+    no = _extract_no(loc)
     assert FEEDBACK_NO_RE.fullmatch(no), no
+    assert _extract_key(loc)  # 必带查询码
 
-    s = client.get(f"/success?no={no}")
+    s = client.get(f"/success?no={no}&k={_extract_key(loc)}")
     assert s.status_code == 200
     assert no in s.text
 
@@ -63,25 +72,29 @@ def test_content_duplicate_across_users(client):
     client.post("/submit", data=VALID, headers=HTML)  # 用户 A 提交
 
     fresh = TestClient(app, follow_redirects=False)  # 全新 cookie => 新匿名用户
-    r = fresh.post(
-        "/submit",
-        data=VALID,  # 相同内容
-        headers=HTML,
-    )
+    r = fresh.post("/submit", data=VALID, headers=HTML)  # 相同内容
     assert r.status_code == 200
     assert "重复" in r.text
 
 
-# ---------- 查询 ----------
+# ---------- 查询（凭查询码，编号不可枚举）----------
 
 def test_query_flow(client):
-    no = _extract_no(client.post("/submit", data=VALID, headers=HTML).headers["location"])
-    r = client.post("/query", data={"no": no.lower()}, headers=HTML)
+    loc = client.post("/submit", data=VALID, headers=HTML).headers["location"]
+    key = _extract_key(loc)
+    no = _extract_no(loc)
+
+    # 凭查询码查询 → 命中
+    r = client.post("/query", data={"k": key}, headers=HTML)
     assert r.status_code == 200
     assert VALID["content"] in r.text
 
-    miss = client.post("/query", data={"no": "BOVE-00000000-999999"}, headers=HTML)
-    assert miss.status_code == 200
+    # 仅凭反馈编号（枚举）→ 查不到
+    enum = client.post("/query", data={"k": no}, headers=HTML)
+    assert "未找到" in enum.text
+
+    # 错误查询码 → 查不到
+    miss = client.post("/query", data={"k": "deadbeefdeadbeef"}, headers=HTML)
     assert "未找到" in miss.text
 
 
@@ -108,22 +121,20 @@ def test_admin_login_dashboard_and_reply(client):
     assert client.get("/admin", headers=HTML).status_code == 200
     assert client.get("/admin/feedback", headers=HTML).status_code == 200
 
-    no = _extract_no(client.post("/submit", data=VALID, headers=HTML).headers["location"])
-    # 拿到反馈 id
+    loc = client.post("/submit", data=VALID, headers=HTML).headers["location"]
+    key = _extract_key(loc)
     listing = client.get("/admin/feedback", headers=HTML).text
     fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
 
-    # 回复
     client.post(
         f"/admin/feedback/{fid}/reply",
         data={"reply": "已安排物业检修，感谢反馈。"},
         headers=HTML,
     )
-    # 改状态
     client.post(f"/admin/feedback/{fid}/status", data={"status": "resolved"}, headers=HTML)
 
-    # 员工端查询可见回复与新状态
-    q = client.post("/query", data={"no": no}, headers=HTML).text
+    # 员工端凭查询码可见回复与新状态
+    q = client.post("/query", data={"k": key}, headers=HTML).text
     assert "已安排物业检修" in q
     assert "已完成" in q
 
@@ -132,7 +143,7 @@ def test_admin_login_dashboard_and_reply(client):
 
 def test_featured_showcase_and_wall(client):
     _login(client)
-    no = _extract_no(client.post("/submit", data=VALID, headers=HTML).headers["location"])
+    client.post("/submit", data=VALID, headers=HTML)
     listing = client.get("/admin/feedback", headers=HTML).text
     fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
 

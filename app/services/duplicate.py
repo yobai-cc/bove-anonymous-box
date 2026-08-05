@@ -1,4 +1,7 @@
-"""四级防重复：token 限频 + 内容哈希查重 + 异常检测 + 验证码。"""
+"""防刷屏：全局限流 + token 限频 + 内容哈希查重 + 异常检测 + 验证码。
+
+全局限流与匿名 cookie 无关，清除 cookie 仍受其约束。
+"""
 import hashlib
 import re
 from dataclasses import dataclass
@@ -8,9 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import (
-    ANOMALY_HOURS,
+    ANOMALY_MINUTES,
     ANOMALY_THRESHOLD,
     DUPLICATE_HASH_DAYS,
+    GLOBAL_RATE_PER_HOUR,
+    GLOBAL_RATE_PER_MIN,
     RATE_LIMIT_HOURS,
     RATE_LIMIT_MINUTES,
     RATE_LIMIT_PER_DAY,
@@ -30,7 +35,6 @@ class CheckResult:
 
 
 def normalize_content(title: str, content: str) -> str:
-    """去空白、小写，作为查重规范化的基础。"""
     s = (title or "") + (content or "")
     s = re.sub(r"\s+", "", s)
     return s.strip().lower()
@@ -40,7 +44,7 @@ def hash_content(title: str, content: str) -> str:
     return hashlib.sha256(normalize_content(title, content).encode("utf-8")).hexdigest()
 
 
-def _count_since(db: Session, user: AnonymousUser, *, hours: int | None = None, minutes: int | None = None) -> int:
+def _user_count_since(db: Session, user: AnonymousUser, *, hours: int | None = None, minutes: int | None = None) -> int:
     cutoff = datetime.utcnow() - (
         timedelta(minutes=minutes) if minutes is not None else timedelta(hours=hours)
     )
@@ -55,6 +59,13 @@ def _count_since(db: Session, user: AnonymousUser, *, hours: int | None = None, 
     )
 
 
+def _global_count_since(db: Session, *, minutes: int | None = None, hours: int | None = None) -> int:
+    cutoff = datetime.utcnow() - (
+        timedelta(minutes=minutes) if minutes is not None else timedelta(hours=hours)
+    )
+    return db.scalar(select(func.count(Feedback.id)).where(Feedback.created_at >= cutoff)) or 0
+
+
 def check_duplicate(
     db: Session,
     user: AnonymousUser,
@@ -63,20 +74,29 @@ def check_duplicate(
     session,
     captcha_answer,
 ) -> CheckResult:
-    """依次执行四级检查，返回 CheckResult。"""
+    """依次执行各级检查，返回 CheckResult。"""
+
+    # --- 规则0：全局限流（与 cookie 无关，防清 cookie 绕过 / 抑制爬虫膨胀）---
+    if _global_count_since(db, minutes=1) >= GLOBAL_RATE_PER_MIN:
+        return CheckResult(False, "系统繁忙，请稍后再试")
+    if _global_count_since(db, hours=1) >= GLOBAL_RATE_PER_HOUR:
+        return CheckResult(False, "当前提交量已达上限，请稍后再试")
+
+    # 短窗口突发计数（用于异常判定；在冷却与日上限内可达）
+    burst = _user_count_since(db, user, minutes=ANOMALY_MINUTES)
+
     # --- 规则4 前置：是否需要验证码（异常频次 或 此前被拒）---
-    hourly = _count_since(db, user, hours=ANOMALY_HOURS)
-    require_captcha = bool(session.get("captcha_required")) or hourly > ANOMALY_THRESHOLD
+    require_captcha = bool(session.get("captcha_required")) or burst >= ANOMALY_THRESHOLD
     if require_captcha:
         if not captcha_service.verify_captcha(session, captcha_answer):
-            captcha_service.generate_captcha(session)  # 刷新题目
+            captcha_service.issue_captcha(session)  # 刷新题目（nonce+tag）
             return CheckResult(False, "请先完成下方验证码后再提交", require_captcha=True)
 
     # --- 规则1：token 限频 ---
-    if _count_since(db, user, minutes=RATE_LIMIT_MINUTES) >= RATE_LIMIT_PER_WINDOW:
+    if _user_count_since(db, user, minutes=RATE_LIMIT_MINUTES) >= RATE_LIMIT_PER_WINDOW:
         session["captcha_required"] = True
         return CheckResult(False, f"提交过于频繁，请 {RATE_LIMIT_MINUTES} 分钟后再试")
-    if _count_since(db, user, hours=RATE_LIMIT_HOURS) >= RATE_LIMIT_PER_DAY:
+    if _user_count_since(db, user, hours=RATE_LIMIT_HOURS) >= RATE_LIMIT_PER_DAY:
         session["captcha_required"] = True
         return CheckResult(False, "今日提交次数已达上限，请明天再试")
 
@@ -93,4 +113,7 @@ def check_duplicate(
         return CheckResult(False, "检测到与近 30 天反馈内容重复，请勿重复提交")
 
     # --- 规则3：异常检测（仅标记，不拦截）---
-    return CheckResult(allowed=True, suspicious=hourly > ANOMALY_THRESHOLD, require_captcha=require_captcha)
+    suspicious = burst >= ANOMALY_THRESHOLD
+    if suspicious:
+        session["captcha_required"] = True  # 下次继续要求验证码
+    return CheckResult(allowed=True, suspicious=suspicious, require_captcha=require_captcha)

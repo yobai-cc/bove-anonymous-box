@@ -10,16 +10,19 @@
         <h2 class="admin-title mb-1">提交成功</h2>
         <p class="text-muted mb-4">感谢您的反馈，我们已收到。</p>
 
-        <div class="mb-2 text-muted small">您的反馈编号</div>
-        <div class="feedback-no mb-4">{{ no or 'BOVE-XXXXXX' }}</div>
+        <div class="mb-1 text-muted small">反馈编号（仅供参考）</div>
+        <div class="feedback-no mb-3">{{ no or 'BOVE-XXXXXX' }}</div>
+
+        <div class="mb-1 text-muted small">查询码（请务必保存）</div>
+        <div class="feedback-no mb-3" style="font-size:1.1rem;word-break:break-all;">{{ key or '——' }}</div>
 
         <div class="privacy-note text-start mb-4">
-          请妥善保存该编号，您可凭它在「查询进度」页面查看当前状态与管理员回复。
-          系统不记录任何身份信息，<strong>编号是您查询的唯一凭证</strong>。
+          请妥善保存<strong>查询码</strong>，凭它在「查询进度」页面查看当前状态与管理员回复。
+          系统不记录任何身份信息，<strong>查询码是您查询的唯一凭证，遗失将无法找回</strong>。
         </div>
 
         <div class="d-grid gap-2 d-sm-flex justify-content-sm-center">
-          <a href="/query?no={{ no }}" class="btn btn-primary">查询处理进度</a>
+          <a href="/query?k={{ key }}" class="btn btn-primary">查询处理进度</a>
           <a href="/" class="btn btn-outline-secondary">再提一条</a>
         </div>
       </div>

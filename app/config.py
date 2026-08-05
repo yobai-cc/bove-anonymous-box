@@ -9,8 +9,10 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    # 会话签名密钥（务必在 .env 中改为随机串）
+    # 会话签名密钥（务必在 .env 中改为 ≥32 位随机串）
     secret_key: str = "dev-insecure-change-me"
+    # 仅本地开发/测试：放行默认或低强度密钥（生产务必保持 false）
+    allow_insecure_secret: bool = False
     # 管理员
     admin_username: str = "admin"
     admin_password: str = ""  # 留空 -> 首次启动自动生成强密码
@@ -22,6 +24,8 @@ class Settings(BaseSettings):
     cookie_name: str = "bove_anonymous_token"
     # 按规格 HttpOnly=False；如更看重安全可改 True，不影响匿名性
     anon_cookie_httponly: bool = False
+    # 启用 HTTPS 时置 true，session/匿名 cookie 自动 Secure
+    secure_cookies: bool = False
 
 
 settings = Settings()
@@ -65,9 +69,17 @@ RATE_LIMIT_MINUTES = 5
 RATE_LIMIT_PER_WINDOW = 1      # 5 分钟内最多提交 1 次
 RATE_LIMIT_HOURS = 24
 RATE_LIMIT_PER_DAY = 5         # 24 小时最多 5 次
-ANOMALY_HOURS = 1
-ANOMALY_THRESHOLD = 10         # 1 小时 > 10 次标记异常
+ANOMALY_MINUTES = 15
+ANOMALY_THRESHOLD = 3          # 15 分钟内 ≥3 次标记异常（在冷却与日上限内可达）
 DUPLICATE_HASH_DAYS = 30       # 内容 Hash 比对窗口
+
+# --- 全局限流（与匿名 cookie 无关，防止清 cookie 绕过；也抑制爬虫/刷新造成的库膨胀）---
+GLOBAL_RATE_PER_MIN = 10
+GLOBAL_RATE_PER_HOUR = 100
+
+# --- 密钥强度 ---
+SECRET_KEY_MIN_LEN = 32
+DEFAULT_SECRET_SENTINEL = "dev-insecure-change-me"
 
 # --- 内容长度 ---
 CONTENT_MIN = 10
@@ -75,3 +87,20 @@ CONTENT_MAX = 5000
 
 # --- 反馈编号 ---
 FEEDBACK_NO_PREFIX = "BOVE"
+
+
+def validate_secret_key() -> None:
+    """生产启动校验：拒绝默认/空/低强度密钥（否则可伪造管理员 session）。"""
+    key = settings.secret_key or ""
+    ok = (
+        key != DEFAULT_SECRET_SENTINEL
+        and len(key) >= SECRET_KEY_MIN_LEN
+    )
+    if ok or settings.allow_insecure_secret:
+        return
+    raise RuntimeError(
+        "SECRET_KEY 不安全（使用了默认值或不足 "
+        f"{SECRET_KEY_MIN_LEN} 位）。请生成随机密钥写入 .env，"
+        '或临时设置 ALLOW_INSECURE_SECRET=true 跳过（仅限开发/测试）。'
+        ' 生成：python -c "import secrets;print(secrets.token_hex(32))"'
+    )

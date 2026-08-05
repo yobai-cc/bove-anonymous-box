@@ -1,0 +1,182 @@
+"""BOVE 匿名意见箱 - 安全回归测试。"""
+import re
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+HTML = {"Accept": "text/html"}
+VALID = {"category": "工作环境", "title": "空调", "content": "办公区空调制冷效果不佳，希望安排检修。"}
+FEEDBACK_NO_RE = re.compile(r"BOVE-\d{8}-(\d{6})")
+
+
+def _q(location):
+    return parse_qs(urlparse(location).query)
+
+
+def _no(location):
+    return _q(location)["no"][0]
+
+
+def _key(location):
+    return _q(location)["k"][0]
+
+
+def _login(client):
+    r = client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "testpass123", "next": ""},
+        headers=HTML,
+    )
+    assert r.status_code == 303
+
+
+# ---------- #1 编号不可枚举 ----------
+
+def test_enumeration_by_number_blocked(client):
+    loc = client.post("/submit", data=VALID, headers=HTML).headers["location"]
+    no = _no(loc)
+    # 仅凭编号（枚举）查询 → 查不到
+    r = client.post("/query", data={"k": no}, headers=HTML)
+    assert "未找到" in r.text
+
+
+# ---------- #2 删除后编号仍递增 ----------
+
+def test_number_survives_delete(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    def _fresh_no(content):
+        c = TestClient(app, follow_redirects=False)  # 新 cookie => 新匿名用户，避开 per-user 限频
+        return _no(c.post("/submit", data={**VALID, "content": content}, headers=HTML).headers["location"])
+
+    for i in range(3):
+        _fresh_no(f"第{i}条独立内容，长度足够独一无二{i}号")
+    _login(client)
+    listing = client.get("/admin/feedback", headers=HTML).text
+    fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
+    client.post(f"/admin/feedback/{fid}/delete", data={}, headers=HTML)
+
+    no4 = _fresh_no("第四条独立内容，长度足够独一无二四号")
+    assert FEEDBACK_NO_RE.search(no4).group(1) == "000004"  # 计数表递增，不回退/不冲突
+
+
+# ---------- #3 默认/弱密钥拒绝 ----------
+
+def test_secret_key_validation():
+    from app.config import settings, validate_secret_key
+
+    orig_key, orig_allow = settings.secret_key, settings.allow_insecure_secret
+    try:
+        settings.allow_insecure_secret = False
+        settings.secret_key = "dev-insecure-change-me"
+        with pytest.raises(RuntimeError):
+            validate_secret_key()
+        settings.secret_key = "short"
+        with pytest.raises(RuntimeError):
+            validate_secret_key()
+        settings.secret_key = "x" * 40
+        validate_secret_key()  # 强密钥放行
+        settings.allow_insecure_secret = True
+        settings.secret_key = "dev-insecure-change-me"
+        validate_secret_key()  # 显式放行
+    finally:
+        settings.secret_key = orig_key
+        settings.allow_insecure_secret = orig_allow
+
+
+# ---------- #4 验证码不向客户端泄露明文 ----------
+
+def test_captcha_no_plaintext():
+    from app.services import captcha as cap
+
+    session = {}
+    question = cap.issue_captcha(session)
+    assert "captcha_answer" not in session
+    assert "captcha_question" not in session
+    assert "captcha_nonce" in session and "captcha_tag" in session
+
+    a, b = (int(x) for x in question.split("+"))
+    assert cap.verify_captcha(session, str(a + b)) is True
+    assert cap.verify_captcha(session, str(a + b + 1)) is False
+    assert cap.verify_captcha({}, str(a + b)) is False  # 未签发
+
+
+# ---------- #7 全局限流（清 cookie 也无法绕过）----------
+
+def test_global_rate_limit(client):
+    from datetime import datetime
+
+    from app.config import GLOBAL_RATE_PER_MIN
+    from app.database import SessionLocal
+    from app.models.feedback import Feedback
+    from app.models.user import AnonymousUser
+    import secrets as _s
+
+    db = SessionLocal()
+    anon = AnonymousUser(token_hash="g" * 64, submit_count=0)
+    db.add(anon)
+    db.flush()
+    now = datetime.utcnow()
+    for i in range(GLOBAL_RATE_PER_MIN):
+        db.add(
+            Feedback(
+                feedback_no=f"BOVE-G-{i:06d}",
+                query_token=_s.token_hex(8),
+                anonymous_user_id=anon.id,
+                category="其他",
+                content="x" * 12,
+                created_at=now,
+            )
+        )
+    db.commit()
+    db.close()
+
+    r = client.post("/submit", data={**VALID, "content": "全新内容用于全局限流测试" + "x" * 20}, headers=HTML)
+    assert r.status_code == 200
+    assert ("繁忙" in r.text) or ("上限" in r.text)
+
+
+# ---------- #7 GET 不再创建匿名行 ----------
+
+def test_get_does_not_create_anon_user(client):
+    from app.database import SessionLocal
+    from app.models.user import AnonymousUser
+
+    client.get("/")
+    client.get("/wall")
+    db = SessionLocal()
+    try:
+        assert db.query(AnonymousUser).count() == 0
+    finally:
+        db.close()
+
+
+# ---------- #8 CSRF：错误 Origin 被拒 ----------
+
+def test_admin_csrf_wrong_origin(client):
+    _login(client)
+    client.post("/submit", data=VALID, headers=HTML)
+    listing = client.get("/admin/feedback", headers=HTML).text
+    fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
+
+    r = client.post(
+        f"/admin/feedback/{fid}/status",
+        data={"status": "resolved"},
+        headers={**HTML, "Origin": "http://evil.example"},
+    )
+    assert r.status_code == 403
+
+
+def test_admin_csrf_same_origin_ok(client):
+    _login(client)
+    client.post("/submit", data=VALID, headers=HTML)
+    listing = client.get("/admin/feedback", headers=HTML).text
+    fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
+
+    r = client.post(
+        f"/admin/feedback/{fid}/status",
+        data={"status": "resolved"},
+        headers={**HTML, "Origin": "http://testserver"},
+    )
+    assert r.status_code == 303

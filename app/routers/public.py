@@ -1,10 +1,10 @@
 """员工端路由：首页提交 / 成功页 / 查询进度 / 健康检查。"""
+import secrets
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import schemas
@@ -14,7 +14,7 @@ from app.models.feedback import ContentHash, Feedback
 from app.models.log import FeedbackLog
 from app.models.user import AnonymousUser
 from app.services import captcha as captcha_service
-from app.services.anonymous import resolve_anonymous, set_anonymous_cookie
+from app.services.anonymous import get_or_create_user, issue_token, set_anonymous_cookie
 from app.services.duplicate import check_duplicate, hash_content
 from app.templating import templates
 
@@ -37,9 +37,8 @@ def _render_index(
     form: dict | None = None,
     show_captcha: bool = False,
 ):
-    if show_captcha and not request.session.get("captcha_question"):
-        captcha_service.generate_captcha(request.session)
-    question = request.session.get("captcha_question") if show_captcha else None
+    # 需要验证码时在此签发（nonce+tag 仅存 session，题目只传给模板）
+    question = captcha_service.issue_captcha(request.session) if show_captcha else None
     return templates.TemplateResponse(
         request,
         "index.html",
@@ -57,7 +56,7 @@ def _render_index(
 
 @router.get("/")
 def index(request: Request, db: Session = Depends(get_db)):
-    anon, token = resolve_anonymous(request, db)
+    token = issue_token(request)  # GET 不再创建匿名用户行
     show_captcha = bool(request.session.get("captcha_required"))
     resp = _render_index(request, db, show_captcha=show_captcha)
     return set_anonymous_cookie(resp, token)
@@ -66,7 +65,7 @@ def index(request: Request, db: Session = Depends(get_db)):
 @router.get("/wall")
 def wall(request: Request, db: Session = Depends(get_db)):
     """全屏大屏：轮播展示管理员精选反馈与回复（适合办公室电视展示）。"""
-    anon, token = resolve_anonymous(request, db)
+    token = issue_token(request)
     items = _featured_items(db, limit=50)
     resp = templates.TemplateResponse(request, "wall.html", {"items": items})
     return set_anonymous_cookie(resp, token)
@@ -84,63 +83,58 @@ def submit(
 ):
     title = (title or "").strip()
     content = content or ""
-    anon, token = resolve_anonymous(request, db)
+    token = issue_token(request)
     form = {"category": category, "title": title, "content": content, "need_reply": need_reply}
     show_captcha = bool(request.session.get("captcha_required"))
 
     # 1) 基本校验
     err = schemas.validate_submission(category, title, content)
     if err:
-        return set_anonymous_cookie(_render_index(request, db, error=err, form=form, show_captcha=show_captcha), token)
+        anon = get_or_create_user(db, token)
+        return set_anonymous_cookie(
+            _render_index(request, db, error=err, form=form, show_captcha=show_captcha), token
+        )
 
-    # 2) 四级防重复
+    # 2) 防刷屏（含全局限流、内容查重、异常检测、验证码）
+    anon = get_or_create_user(db, token)
     result = check_duplicate(db, anon, title, content, request.session, captcha)
     if not result.allowed:
         return set_anonymous_cookie(
-            _render_index(request, db, error=result.reason, form=form, show_captcha=result.require_captcha or show_captcha),
+            _render_index(
+                request, db,
+                error=result.reason, form=form,
+                show_captcha=result.require_captcha or show_captcha,
+            ),
             token,
         )
 
-    # 3) 生成反馈编号并入库（带唯一冲突重试，应对并发）
-    anon_id = anon.id
+    # 3) 取号（独立计数表，原子 upsert，不受删除影响）
     today = datetime.utcnow().strftime("%Y%m%d")
-    base = f"{FEEDBACK_NO_PREFIX}-{today}-"
-    feedback = None
-    feedback_no = None
-    for _ in range(5):
-        existing = (
-            db.scalar(select(func.count(Feedback.id)).where(Feedback.feedback_no.like(base + "%")))
-            or 0
-        )
-        candidate = f"{base}{existing + 1:06d}"
-        feedback = Feedback(
-            feedback_no=candidate,
-            anonymous_user_id=anon_id,
-            category=category,
-            title=title or None,
-            content=content,
-            need_reply=need_reply,
-            suspicious=result.suspicious,
-        )
-        db.add(feedback)
-        try:
-            db.flush()
-            feedback_no = candidate
-            break
-        except IntegrityError:
-            db.rollback()
-            feedback = None
-            continue
+    seq = db.execute(
+        text(
+            "INSERT INTO feedback_seq (date, next_val) VALUES (:d, 1) "
+            "ON CONFLICT(date) DO UPDATE SET next_val = next_val + 1 "
+            "RETURNING next_val"
+        ),
+        {"d": today},
+    ).scalar_one()
+    feedback_no = f"{FEEDBACK_NO_PREFIX}-{today}-{seq:06d}"
 
-    if feedback is None or feedback_no is None:
-        db.rollback()
-        return set_anonymous_cookie(
-            _render_index(request, db, error="系统繁忙，请稍后重试", form=form, show_captcha=show_captcha),
-            token,
-        )
+    feedback = Feedback(
+        feedback_no=feedback_no,
+        query_token=secrets.token_hex(16),
+        anonymous_user_id=anon.id,
+        category=category,
+        title=title or None,
+        content=content,
+        need_reply=need_reply,
+        suspicious=result.suspicious,
+    )
+    db.add(feedback)
+    db.flush()  # 触发唯一约束等校验
 
     # 4) 更新匿名用户统计 + 写内容哈希 + 写日志
-    anon_obj = db.get(AnonymousUser, anon_id)
+    anon_obj = db.get(AnonymousUser, anon.id)
     anon_obj.submit_count = (anon_obj.submit_count or 0) + 1
     anon_obj.last_submit_at = datetime.utcnow()
     db.add(ContentHash(hash=hash_content(title, content), feedback_id=feedback.id))
@@ -149,39 +143,44 @@ def submit(
 
     captcha_service.clear_captcha(request.session)
     return set_anonymous_cookie(
-        RedirectResponse(url=f"/success?no={feedback_no}", status_code=303), token
+        RedirectResponse(url=f"/success?no={feedback_no}&k={feedback.query_token}", status_code=303),
+        token,
     )
 
 
 @router.get("/success")
-def success(request: Request, no: str = ""):
-    return templates.TemplateResponse(request, "success.html", {"no": (no or "").upper()})
+def success(request: Request, no: str = "", k: str = ""):
+    return templates.TemplateResponse(
+        request,
+        "success.html",
+        {"no": (no or "").upper(), "key": (k or "").strip()},
+    )
 
 
 @router.get("/query")
-def query_form(request: Request, no: str = ""):
+def query_form(request: Request, k: str = ""):
     return templates.TemplateResponse(
-        request, "query.html", {"no": (no or "").upper(), "error": None}
+        request, "query.html", {"key": (k or "").strip(), "error": None}
     )
 
 
 @router.post("/query")
 def query_submit(
     request: Request,
-    no: str = Form(...),
+    k: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    no = (no or "").strip().upper()
-    feedback = db.scalar(select(Feedback).where(Feedback.feedback_no == no))
+    key = (k or "").strip()
+    feedback = db.scalar(select(Feedback).where(Feedback.query_token == key))
     if not feedback:
         return templates.TemplateResponse(
-            request, "query.html", {"no": no, "error": "未找到该编号的反馈，请检查后重输"}
+            request, "query.html", {"key": key, "error": "未找到该查询码对应的反馈，请检查后重输"}
         )
     return templates.TemplateResponse(
         request,
         "query_result.html",
         {
-            "no": no,
+            "no": feedback.feedback_no,
             "feedback": feedback,
             "status_label": STATUS_LABELS.get(feedback.status, feedback.status),
         },

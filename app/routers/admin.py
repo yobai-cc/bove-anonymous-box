@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import CATEGORIES, STATUSES
 from app.database import get_db
-from app.deps import require_admin
+from app.deps import require_admin, verify_same_origin
 from app.models.feedback import Feedback
 from app.models.log import FeedbackLog
 from app.security import verify_password
@@ -35,6 +35,7 @@ def login_submit(
     username: str = Form(...),
     password: str = Form(...),
     next: str = Form(""),
+    _origin: None = Depends(verify_same_origin),
     db: Session = Depends(get_db),
 ):
     from app.models.admin import AdminUser
@@ -158,6 +159,7 @@ def change_status(
     fid: int,
     status: str = Form(...),
     admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
     db: Session = Depends(get_db),
 ):
     if status not in STATUSES:
@@ -179,6 +181,7 @@ def reply(
     fid: int,
     reply: str = Form(...),
     admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
     db: Session = Depends(get_db),
 ):
     reply = (reply or "").strip()
@@ -201,6 +204,7 @@ def delete(
     request: Request,
     fid: int,
     admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
     db: Session = Depends(get_db),
 ):
     fb = db.get(Feedback, fid)
@@ -217,6 +221,7 @@ def toggle_feature(
     request: Request,
     fid: int,
     admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
     db: Session = Depends(get_db),
 ):
     """加入/取消 精选（首页大屏展示）。"""

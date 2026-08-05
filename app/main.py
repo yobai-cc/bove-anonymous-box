@@ -11,7 +11,7 @@ from sqlalchemy import select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.config import DATA_DIR, STATIC_DIR, settings
+from app.config import DATA_DIR, STATIC_DIR, settings, validate_secret_key
 from app.database import SessionLocal, init_db
 from app.models.admin import AdminUser
 from app.security import hash_password
@@ -54,6 +54,7 @@ def bootstrap_admin() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_secret_key()
     init_db()
     bootstrap_admin()
     yield
@@ -66,7 +67,7 @@ app.add_middleware(
     secret_key=settings.secret_key,
     session_cookie="bove_session",
     same_site="lax",
-    https_only=False,
+    https_only=settings.secure_cookies,
     max_age=14 * 24 * 3600,
 )
 

@@ -12,6 +12,8 @@ class Feedback(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     feedback_no: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    # 查询凭证：128-bit 随机 token，仅提交者持有；feedback_no 仅用于展示，不再用于查询
+    query_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     anonymous_user_id: Mapped[int] = mapped_column(ForeignKey("anonymous_user.id"))
     category: Mapped[str] = mapped_column(String(32))
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -53,3 +55,11 @@ class FeedbackAI(Base):
     embedding: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class FeedbackSeq(Base):
+    """每日反馈序号计数表。取号用原子 upsert，不受删除影响。"""
+    __tablename__ = "feedback_seq"
+
+    date: Mapped[str] = mapped_column(String(8), primary_key=True)
+    next_val: Mapped[int] = mapped_column(Integer, default=1)

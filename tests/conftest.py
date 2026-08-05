@@ -10,6 +10,7 @@ def _configure_env(tmp_path_factory):
     # 必须在首次导入 app 之前设置，供 pydantic-settings 读取
     os.environ["DATA_DIR"] = str(data_dir)
     os.environ.setdefault("SECRET_KEY", "test-secret-key-0123456789")
+    os.environ.setdefault("ALLOW_INSECURE_SECRET", "true")  # 测试放行弱密钥校验
     os.environ.setdefault("ADMIN_USERNAME", "admin")
     os.environ.setdefault("ADMIN_PASSWORD", "testpass123")
     yield

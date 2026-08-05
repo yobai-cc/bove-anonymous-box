@@ -95,37 +95,57 @@ pytest -q
 
 ### 员工端
 - `/` 匿名提交（类型 / 标题 / 内容 10~5000 字 / 是否需回复）
-- 提交成功获得反馈编号 `BOVE-YYYYMMDD-NNNNNN`
-- `/query` 凭编号查询状态与管理员回复
+- 提交成功获得**反馈编号**（展示用）与**查询码**（128-bit 随机，查询凭证）
+- `/query` 凭**查询码**查询状态与管理员回复（仅凭反馈编号无法查询，防枚举）
 
 ### 匿名机制
 - 浏览器保存匿名 cookie `bove_anonymous_token`（256-bit 随机 token，365 天）
 - 数据库**只存** `SHA256(token)`，绝不存原 token / IP / UA / 账号
+- 访客浏览页面不再落库，仅提交时才创建匿名用户行（避免爬虫/刷新造成库膨胀）
 
-### 四级防刷屏
-1. **token 限频**：同一匿名用户 5 分钟内最多 1 次、24 小时最多 5 次
-2. **内容查重**：标题+内容规范化后哈希，命中近 30 天相同内容则拦截
-3. **异常检测**：1 小时内 >10 次标记 `suspicious`
-4. **验证码**：触发异常或被拒后，下一次提交需通过轻量数学验证码
+### 防刷屏（全局 + token + 内容 + 异常 + 验证码）
+1. **全局限流**：全表 1 分钟 / 1 小时上限（与 cookie 无关，清 cookie 也无法绕过）
+2. **token 限频**：同一匿名用户 5 分钟内最多 1 次、24 小时最多 5 次
+3. **内容查重**：标题+内容规范化后哈希，命中近 30 天相同内容则拦截
+4. **异常检测**：同一匿名用户 15 分钟内 ≥3 次标记 `suspicious` 并触发验证码
+5. **验证码**：答案以服务端 HMAC 存于签名 session（仅 nonce+tag，不泄露明文），被拒/异常时启用
 
 ### 管理后台（`/admin`）
 - 仪表盘统计（今日 / 待处理 / 处理中 / 已完成 / 异常）
 - 列表筛选（状态、类型、关键词、仅看精选）与分页
 - 详情：改状态、回复、**加入/取消精选**、删除（带操作历史日志）
+- 所有写操作校验 `Origin`（CSRF 防护），密码 bcrypt 存储
 
 ### 精选大屏（亮点）
 - 管理员可将高质量反馈「加入精选」
-- **首页**「精选反馈」轮播：公开展示精选意见 + 管理员回复
-- **全屏大屏** [`/wall`](http://feedback.bove.local/wall)：深色全屏轮播 + 时钟，适合办公室电视展示，每 5 分钟自动刷新拉取新精选
+- **首页**浮动「点子场」+ **全屏大屏** [`/wall`](http://feedback.bove.local/wall)：深色全屏轮播 + 时钟，适合办公室电视展示，每 5 分钟自动刷新
 
 ---
 
 ## 五、安全说明
 
-- nginx `access_log off`，且**不转发** `X-Forwarded-For` 等可识别头。
-- uvicorn 启动带 `--no-access-log`，不记录访问日志。
+- **反馈编号生成**：独立计数表 `feedback_seq`（原子 upsert），删除记录不影响后续编号。
+- **查询凭证**：反馈内容只能凭 128-bit 随机 `query_token`（查询码）访问，反馈编号不可枚举。
+- **密钥强制**：启动校验 `SECRET_KEY`——默认值或 < 32 位将拒绝启动（除非 `ALLOW_INSECURE_SECRET=true`，仅限开发/测试）。
+- **验证码**：答案不再下发客户端，仅存服务端 HMAC(nonce+answer)。
+- **CSRF**：后台状态变更接口校验同源 `Origin`/`Referer`。
+- nginx `access_log off`，且**不转发** `X-Forwarded-For` 等可识别头；uvicorn `--no-access-log`。
 - 数据库无任何提交者身份字段（`anonymous_user` 仅存 token 哈希）。
-- 后台全部需登录，密码 bcrypt 存储；`SECRET_KEY` 用于签名会话，务必保密。
+
+### 启用 HTTPS（推荐，尤其后台登录）
+
+默认为内网 HTTP 部署；若启用 TLS，设置 `SECURE_COOKIES=true`（session 与匿名 cookie 自动 `Secure`），并在 nginx 增加 HSTS：
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name feedback.bove.local;
+    ssl_certificate     /etc/nginx/ssl/bove.crt;
+    ssl_certificate_key /etc/nginx/ssl/bove.key;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # ... 其余 location/proxy_pass 与 HTTP 版一致，access_log off
+}
+```
 
 ---
 

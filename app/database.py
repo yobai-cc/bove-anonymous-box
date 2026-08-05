@@ -39,6 +39,8 @@ def init_db() -> None:
 
 def _ensure_columns() -> None:
     """对已存在的旧库做轻量迁移（CREATE 不改既有表结构）。"""
+    import secrets
+
     from sqlalchemy import inspect, text
 
     insp = inspect(engine)
@@ -50,3 +52,12 @@ def _ensure_columns() -> None:
             conn.execute(text("ALTER TABLE feedback ADD COLUMN featured BOOLEAN DEFAULT 0"))
         if "featured_at" not in cols:
             conn.execute(text("ALTER TABLE feedback ADD COLUMN featured_at DATETIME"))
+        if "query_token" not in cols:
+            # 新增查询凭证列，并为历史行回填随机 token（使旧数据仍可凭码查询）
+            conn.execute(text("ALTER TABLE feedback ADD COLUMN query_token VARCHAR(64)"))
+            row_ids = conn.execute(text("SELECT id FROM feedback WHERE query_token IS NULL")).all()
+            for (fid,) in row_ids:
+                conn.execute(
+                    text("UPDATE feedback SET query_token = :t WHERE id = :id"),
+                    {"t": secrets.token_hex(16), "id": fid},
+                )

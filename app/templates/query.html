@@ -6,7 +6,7 @@
   <div class="col-lg-7 col-xl-6">
     <div class="hero">
       <h2 class="admin-title">查询处理进度</h2>
-      <p class="lead">输入您的反馈编号查看当前状态与回复。</p>
+      <p class="lead">输入您的查询码查看当前状态与回复。</p>
     </div>
 
     {% if error %}
@@ -16,13 +16,13 @@
     <div class="card">
       <div class="card-body p-4">
         <form method="post" action="/query" autocomplete="off">
-          <label class="form-label" for="no">反馈编号</label>
+          <label class="form-label" for="k">查询码</label>
           <div class="input-group input-group-lg">
-            <input type="text" class="form-control" id="no" name="no" value="{{ no or '' }}"
-                   placeholder="例如 BOVE-20260804-000001" required>
+            <input type="text" class="form-control" id="k" name="k" value="{{ key or '' }}"
+                   placeholder="提交成功时显示的查询码" required>
             <button class="btn btn-primary" type="submit">查询</button>
           </div>
-          <small class="text-muted">编号格式：BOVE-年月日-序号</small>
+          <small class="text-muted">查询码是提交成功时与反馈编号一并显示的随机字符串。</small>
         </form>
       </div>
     </div>
