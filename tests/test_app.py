@@ -26,6 +26,8 @@ def test_index_and_health(client):
     r = client.get("/")
     assert r.status_code == 200
     assert "匿名意见箱" in r.text
+    assert "匿名表达，认真倾听" in r.text
+    assert "查看 GitHub 开源仓库" in r.text
     assert client.get("/health").json() == {"status": "ok"}
 
 

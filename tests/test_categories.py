@@ -57,9 +57,14 @@ def test_category_delete_blocked_when_in_use(client):
     from app.database import SessionLocal
     from app.models.category import Category
 
+    client.post(
+        "/submit",
+        data={"category": "工作环境", "title": "环境建议", "content": "这是一条用于验证类型引用关系的有效反馈内容。"},
+        headers=HTML,
+    )
     _login(client)
     db = SessionLocal()
-    cid = db.scalar(select(Category.id).where(Category.name == "工作环境"))  # 种子示例在用
+    cid = db.scalar(select(Category.id).where(Category.name == "工作环境"))
     db.close()
     r = client.post(f"/admin/categories/{cid}/delete", data={}, headers=HTML)
     assert r.status_code == 200
@@ -71,11 +76,16 @@ def test_rename_syncs_feedback(client):
     from app.models.category import Category
     from app.models.feedback import Feedback
 
+    client.post(
+        "/submit",
+        data={"category": "工作环境", "title": "环境建议", "content": "这是一条用于验证类型重命名同步的有效反馈内容。"},
+        headers=HTML,
+    )
     _login(client)
     db = SessionLocal()
     cid = db.scalar(select(Category.id).where(Category.name == "工作环境"))
     db.close()
-    # 种子示例里有 category=工作环境 的反馈，重命名后应同步
+    # 已有真实反馈时，重命名应同步历史记录
     assert client.post(f"/admin/categories/{cid}/edit", data={"name": "办公环境"}, headers=HTML).status_code == 303
     db = SessionLocal()
     new_cnt = db.scalar(select(func.count(Feedback.id)).where(Feedback.category == "办公环境")) or 0
@@ -84,16 +94,28 @@ def test_rename_syncs_feedback(client):
     assert new_cnt >= 1 and old_cnt == 0
 
 
-def test_seed_samples_present_and_featured(client):
-    """空库启动后应存在示例精选反馈，且首页/大屏可见。"""
+def test_demo_samples_are_opt_in_and_marked(client):
+    """生产默认不伪造反馈；显式开启时，演示记录必须带标记。"""
+    from app.config import settings
     from app.database import SessionLocal
     from app.models.feedback import Feedback
+    from app.seed import seed_samples_if_empty
 
     db = SessionLocal()
     total = db.scalar(select(func.count(Feedback.id))) or 0
-    featured = db.scalar(select(func.count(Feedback.id)).where(Feedback.featured.is_(True))) or 0
+    assert total == 0
+
+    original = settings.seed_demo_data
+    try:
+        settings.seed_demo_data = True
+        seed_samples_if_empty(db)
+    finally:
+        settings.seed_demo_data = original
+
+    total = db.scalar(select(func.count(Feedback.id))) or 0
+    demos = db.scalar(select(func.count(Feedback.id)).where(Feedback.is_demo.is_(True))) or 0
     db.close()
-    assert total >= 8 and featured >= 8
+    assert total >= 8 and demos == total
 
     home = client.get("/", headers=HTML).text
     assert "idea-bubble" in home

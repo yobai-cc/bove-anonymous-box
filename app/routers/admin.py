@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from app.config import DATA_DIR, LOGIN_LOCK_MINUTES, LOGIN_MAX_ATTEMPTS, PASSWORD_MIN_LEN, STATUSES
+from app.config import DATA_DIR, LOGIN_COOLDOWN_MINUTES, LOGIN_MAX_ATTEMPTS, PASSWORD_MIN_LEN, STATUSES
 from app.database import get_db
 from app.deps import require_admin, verify_same_origin
 from app.models.category import Category
@@ -18,6 +18,7 @@ from app.templating import templates
 
 router = APIRouter(prefix="/admin")
 PER_PAGE = 20
+_DUMMY_PASSWORD_HASH = hash_password("bove-dummy-password-never-used")
 
 
 # ---------------- 登录 / 登出 ----------------
@@ -45,36 +46,37 @@ def login_submit(
     admin = db.scalar(select(AdminUser).where(AdminUser.username == username.strip()))
     now = datetime.utcnow()
 
-    # 锁定中：即便密码正确也拒绝
-    if admin and admin.locked_until and admin.locked_until > now:
-        wait = int((admin.locked_until - now).total_seconds() // 60) + 1
+    # 冷却只绑定当前浏览器 session，避免匿名攻击者锁死全局管理员账号。
+    cooldown_until = float(request.session.get("login_cooldown_until") or 0)
+    if cooldown_until > now.timestamp():
+        wait = int((cooldown_until - now.timestamp()) // 60) + 1
         return templates.TemplateResponse(
             request, "admin/login.html",
-            {"error": f"账号已锁定，请约 {wait} 分钟后再试", "next": next},
+            {"error": f"当前浏览器尝试过多，请约 {wait} 分钟后再试", "next": next},
         )
 
-    if not admin or not verify_password(password, admin.password_hash):
-        # 失败计数与锁定
-        if admin:
-            admin.failed_login_count = (admin.failed_login_count or 0) + 1
-            if admin.failed_login_count >= LOGIN_MAX_ATTEMPTS:
-                admin.locked_until = now + timedelta(minutes=LOGIN_LOCK_MINUTES)
-                admin.failed_login_count = 0
-                db.commit()
-                return templates.TemplateResponse(
-                    request, "admin/login.html",
-                    {"error": f"连续失败次数过多，已锁定 {LOGIN_LOCK_MINUTES} 分钟", "next": next},
-                )
-            db.commit()
+    password_hash = admin.password_hash if admin else _DUMMY_PASSWORD_HASH
+    if not admin or not verify_password(password, password_hash):
+        attempts = int(request.session.get("login_failed_count") or 0) + 1
+        if attempts >= LOGIN_MAX_ATTEMPTS:
+            request.session["login_failed_count"] = 0
+            request.session["login_cooldown_until"] = (
+                now + timedelta(minutes=LOGIN_COOLDOWN_MINUTES)
+            ).timestamp()
+            return templates.TemplateResponse(
+                request, "admin/login.html",
+                {"error": f"当前浏览器连续失败次数过多，请 {LOGIN_COOLDOWN_MINUTES} 分钟后再试", "next": next},
+            )
+        request.session["login_failed_count"] = attempts
         return templates.TemplateResponse(
             request, "admin/login.html", {"error": "用户名或密码错误", "next": next}
         )
 
-    # 成功：清零
-    admin.failed_login_count = 0
-    admin.locked_until = None
-    db.commit()
+    # 成功：清除当前浏览器的失败状态，并绑定可撤销的会话版本。
+    request.session.pop("login_failed_count", None)
+    request.session.pop("login_cooldown_until", None)
     request.session["admin"] = admin.username
+    request.session["admin_version"] = admin.session_version or 0
     target = next if next.startswith("/admin") else "/admin"
     return RedirectResponse(url=target, status_code=303)
 
@@ -122,7 +124,10 @@ def password_change(
         )
 
     user.password_hash = hash_password(new_password)
+    user.session_version = (user.session_version or 0) + 1
     db.commit()
+    # 当前改密会话升级到新版本；其他浏览器中的旧版本会立即失效。
+    request.session["admin_version"] = user.session_version
     # 改密成功后删除初始明文密码文件（若存在）
     try:
         (DATA_DIR / "admin_password.txt").unlink()
@@ -136,7 +141,12 @@ def password_change(
 # ---------------- 仪表盘 ----------------
 
 def _count_by_status(db: Session, status: str) -> int:
-    return db.scalar(select(func.count(Feedback.id)).where(Feedback.status == status)) or 0
+    return db.scalar(
+        select(func.count(Feedback.id)).where(
+            Feedback.status == status,
+            Feedback.is_demo.is_(False),
+        )
+    ) or 0
 
 
 @router.get("")
@@ -144,15 +154,24 @@ def _count_by_status(db: Session, status: str) -> int:
 def dashboard(request: Request, admin: str = Depends(require_admin), db: Session = Depends(get_db)):
     today_start = datetime.combine(datetime.utcnow().date(), datetime.min.time())
     stats = {
-        "today": db.scalar(select(func.count(Feedback.id)).where(Feedback.created_at >= today_start)) or 0,
+        "today": db.scalar(select(func.count(Feedback.id)).where(
+            Feedback.created_at >= today_start,
+            Feedback.is_demo.is_(False),
+        )) or 0,
         "pending": _count_by_status(db, "pending"),
         "processing": _count_by_status(db, "processing"),
         "resolved": _count_by_status(db, "resolved"),
         "closed": _count_by_status(db, "closed"),
-        "suspicious": db.scalar(select(func.count(Feedback.id)).where(Feedback.suspicious.is_(True))) or 0,
+        "suspicious": db.scalar(select(func.count(Feedback.id)).where(
+            Feedback.suspicious.is_(True),
+            Feedback.is_demo.is_(False),
+        )) or 0,
     }
     recent = db.scalars(
-        select(Feedback).order_by(Feedback.created_at.desc()).limit(8)
+        select(Feedback)
+        .where(Feedback.is_demo.is_(False))
+        .order_by(Feedback.created_at.desc())
+        .limit(8)
     ).all()
     return templates.TemplateResponse(
         request, "admin/dashboard.html", {"stats": stats, "recent": recent, "admin": admin}

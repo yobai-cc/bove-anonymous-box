@@ -1,6 +1,6 @@
-"""防刷屏：全局限流 + token 限频 + 内容哈希查重 + 异常检测 + 验证码。
+"""防刷屏：流量高峰验证码 + token 限频 + 内容哈希查重 + 异常检测。
 
-全局限流与匿名 cookie 无关，清除 cookie 仍受其约束。
+全局流量只提升验证强度，不硬性封禁全站，避免共享配额被用于拒绝服务。
 """
 import hashlib
 import re
@@ -14,8 +14,8 @@ from app.config import (
     ANOMALY_MINUTES,
     ANOMALY_THRESHOLD,
     DUPLICATE_HASH_DAYS,
-    GLOBAL_RATE_PER_HOUR,
-    GLOBAL_RATE_PER_MIN,
+    GLOBAL_CAPTCHA_PER_HOUR,
+    GLOBAL_CAPTCHA_PER_MIN,
     RATE_LIMIT_HOURS,
     RATE_LIMIT_MINUTES,
     RATE_LIMIT_PER_DAY,
@@ -76,21 +76,30 @@ def check_duplicate(
 ) -> CheckResult:
     """依次执行各级检查，返回 CheckResult。"""
 
-    # --- 规则0：全局限流（与 cookie 无关，防清 cookie 绕过 / 抑制爬虫膨胀）---
-    if _global_count_since(db, minutes=1) >= GLOBAL_RATE_PER_MIN:
-        return CheckResult(False, "系统繁忙，请稍后再试")
-    if _global_count_since(db, hours=1) >= GLOBAL_RATE_PER_HOUR:
-        return CheckResult(False, "当前提交量已达上限，请稍后再试")
+    # --- 规则0：全局流量升高时要求验证码，但不耗尽共享配额封禁全站。---
+    global_pressure = (
+        _global_count_since(db, minutes=1) >= GLOBAL_CAPTCHA_PER_MIN
+        or _global_count_since(db, hours=1) >= GLOBAL_CAPTCHA_PER_HOUR
+    )
 
     # 短窗口突发计数（用于异常判定；在冷却与日上限内可达）
     burst = _user_count_since(db, user, minutes=ANOMALY_MINUTES)
 
     # --- 规则4 前置：是否需要验证码（异常频次 或 此前被拒）---
-    require_captcha = bool(session.get("captcha_required")) or burst >= ANOMALY_THRESHOLD
+    require_captcha = (
+        bool(session.get("captcha_required"))
+        or burst >= ANOMALY_THRESHOLD
+        or global_pressure
+    )
     if require_captcha:
         if not captcha_service.verify_captcha(session, captcha_answer):
             captcha_service.issue_captcha(session)  # 刷新题目（nonce+tag）
-            return CheckResult(False, "请先完成下方验证码后再提交", require_captcha=True)
+            reason = (
+                "当前提交较集中，请完成下方验证码后继续"
+                if global_pressure
+                else "请先完成下方验证码后再提交"
+            )
+            return CheckResult(False, reason, require_captcha=True)
 
     # --- 规则1：token 限频 ---
     if _user_count_since(db, user, minutes=RATE_LIMIT_MINUTES) >= RATE_LIMIT_PER_WINDOW:

@@ -79,6 +79,9 @@ def test_secret_key_validation():
         settings.secret_key = "short"
         with pytest.raises(RuntimeError):
             validate_secret_key()
+        settings.secret_key = "please-change-me-to-a-long-random-string"
+        with pytest.raises(RuntimeError):
+            validate_secret_key()
         settings.secret_key = "x" * 40
         validate_secret_key()  # 强密钥放行
         settings.allow_insecure_secret = True
@@ -106,12 +109,12 @@ def test_captcha_no_plaintext():
     assert cap.verify_captcha({}, str(a + b)) is False  # 未签发
 
 
-# ---------- #7 全局限流（清 cookie 也无法绕过）----------
+# ---------- #7 高流量升级验证，不封禁全站 ----------
 
-def test_global_rate_limit(client):
+def test_global_pressure_requires_captcha_but_allows_submit(client):
     from datetime import datetime
 
-    from app.config import GLOBAL_RATE_PER_MIN
+    from app.config import GLOBAL_CAPTCHA_PER_MIN
     from app.database import SessionLocal
     from app.models.feedback import Feedback
     from app.models.user import AnonymousUser
@@ -122,7 +125,7 @@ def test_global_rate_limit(client):
     db.add(anon)
     db.flush()
     now = datetime.utcnow()
-    for i in range(GLOBAL_RATE_PER_MIN):
+    for i in range(GLOBAL_CAPTCHA_PER_MIN):
         db.add(
             Feedback(
                 feedback_no=f"BOVE-G-{i:06d}",
@@ -136,9 +139,19 @@ def test_global_rate_limit(client):
     db.commit()
     db.close()
 
-    r = client.post("/submit", data={**VALID, "content": "全新内容用于全局限流测试" + "x" * 20}, headers=HTML)
+    r = client.post("/submit", data={**VALID, "content": "全新内容用于高流量验证测试" + "x" * 20}, headers=HTML)
     assert r.status_code == 200
-    assert ("繁忙" in r.text) or ("上限" in r.text)
+    assert "当前提交较集中" in r.text
+
+    match = re.search(r"请计算\s*<[^>]+>(\d+)\s*\+\s*(\d+)", r.text)
+    assert match
+    answer = str(int(match.group(1)) + int(match.group(2)))
+    allowed = client.post(
+        "/submit",
+        data={**VALID, "content": "全新内容用于高流量验证测试" + "x" * 20, "captcha": answer},
+        headers=HTML,
+    )
+    assert allowed.status_code == 303
 
 
 # ---------- #7 GET 不再创建匿名行 ----------
@@ -192,7 +205,10 @@ def test_admin_csrf_same_origin_ok(client):
 
 # ---------- 观察项：登录限流 ----------
 
-def test_login_lockout(client):
+def test_login_cooldown_does_not_lock_account_globally(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
     for _ in range(5):
         r = client.post(
             "/admin/login",
@@ -200,14 +216,23 @@ def test_login_lockout(client):
             headers=HTML,
         )
         assert r.status_code == 200
-    # 连续失败达上限后，即便密码正确也处于锁定态
+    # 当前浏览器进入冷却
     r = client.post(
         "/admin/login",
         data={"username": "admin", "password": "testpass123", "next": ""},
         headers=HTML,
     )
     assert r.status_code == 200
-    assert "锁定" in r.text
+    assert "当前浏览器尝试过多" in r.text
+
+    # 新浏览器使用正确密码仍可登录，攻击者不能锁死共享管理员账号
+    with TestClient(app, follow_redirects=False) as fresh:
+        ok = fresh.post(
+            "/admin/login",
+            data={"username": "admin", "password": "testpass123", "next": ""},
+            headers=HTML,
+        )
+        assert ok.status_code == 303
 
 
 # ---------- 观察项：后台改密 ----------
@@ -237,6 +262,25 @@ def test_password_change(client):
         headers=HTML,
     )
     assert r.status_code == 303
+
+
+def test_password_change_revokes_other_sessions(client):
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    _login(client)
+    with TestClient(app, follow_redirects=False) as other:
+        _login(other)
+        changed = client.post(
+            "/admin/password",
+            data={"old_password": "testpass123", "new_password": "newpass8", "confirm": "newpass8"},
+            headers=HTML,
+        )
+        assert "密码已更新" in changed.text
+        assert client.get("/admin", headers=HTML).status_code == 200
+        stale = other.get("/admin", headers=HTML)
+        assert stale.status_code == 303
+        assert "/admin/login" in stale.headers["location"]
 
 
 def test_password_change_validates(client):

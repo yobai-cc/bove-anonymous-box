@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     secure_cookies: bool = False
     # 开源仓库地址（页脚展示，可换为你 fork 的地址）
     repo_url: str = "https://github.com/yobai-cc/bove-anonymous-box"
+    # 是否写入演示反馈；生产默认关闭，开启后会显式标记为演示数据
+    seed_demo_data: bool = False
 
 
 settings = Settings()
@@ -75,17 +77,21 @@ ANOMALY_MINUTES = 15
 ANOMALY_THRESHOLD = 3          # 15 分钟内 ≥3 次标记异常（在冷却与日上限内可达）
 DUPLICATE_HASH_DAYS = 30       # 内容 Hash 比对窗口
 
-# --- 全局限流（与匿名 cookie 无关，防止清 cookie 绕过；也抑制爬虫/刷新造成的库膨胀）---
-GLOBAL_RATE_PER_MIN = 10
-GLOBAL_RATE_PER_HOUR = 100
+# --- 高流量验证码阈值（只提升验证强度，不硬性封禁全站）---
+GLOBAL_CAPTCHA_PER_MIN = 10
+GLOBAL_CAPTCHA_PER_HOUR = 100
 
 # --- 密钥强度 ---
 SECRET_KEY_MIN_LEN = 32
 DEFAULT_SECRET_SENTINEL = "dev-insecure-change-me"
+INSECURE_SECRET_VALUES = {
+    DEFAULT_SECRET_SENTINEL,
+    "please-change-me-to-a-long-random-string",
+}
 
 # --- 登录限流 ---
 LOGIN_MAX_ATTEMPTS = 5     # 连续失败 N 次后锁定
-LOGIN_LOCK_MINUTES = 5     # 锁定时长
+LOGIN_COOLDOWN_MINUTES = 5 # 当前浏览器冷却时长
 PASSWORD_MIN_LEN = 8       # 改密时新密码最小长度
 
 # --- 内容长度 ---
@@ -100,7 +106,7 @@ def validate_secret_key() -> None:
     """生产启动校验：拒绝默认/空/低强度密钥（否则可伪造管理员 session）。"""
     key = settings.secret_key or ""
     ok = (
-        key != DEFAULT_SECRET_SENTINEL
+        key not in INSECURE_SECRET_VALUES
         and len(key) >= SECRET_KEY_MIN_LEN
     )
     if ok or settings.allow_insecure_secret:

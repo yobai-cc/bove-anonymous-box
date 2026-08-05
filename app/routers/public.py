@@ -96,7 +96,7 @@ def submit(
             _render_index(request, db, error=err, form=form, show_captcha=show_captcha), token
         )
 
-    # 2) 防刷屏（含全局限流、内容查重、异常检测、验证码）
+    # 2) 防刷屏（含高流量验证、内容查重、异常检测、验证码）
     anon = get_or_create_user(db, token)
     result = check_duplicate(db, anon, title, content, request.session, captcha)
     if not result.allowed:

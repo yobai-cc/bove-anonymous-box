@@ -103,6 +103,10 @@
   color: #64748b;
   font-size: .95rem;
   letter-spacing: .5px;
+  border-top: 1px solid rgba(231, 238, 246, .7);
+  background: rgba(255, 255, 255, .28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   position: relative;
   z-index: 1;
 }

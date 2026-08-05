@@ -59,8 +59,26 @@ docker compose up -d --build
 
 ## 二、更新（代码迭代后）
 
-> 核心原则：**代码替换，数据不动**。`data/database.db` 在挂载卷里，重建容器不丢数据；
-> 启动时自动执行轻量迁移（`_ensure_columns`，例如 `query_token`、登录限流字段都会自动补列）。
+> 当前版本尚未正式上线，采用全新 schema，不维护旧数据库兼容层。首次正式部署前请使用空的 `data/`；
+> 正式上线后如再调整模型，应先引入 Alembic 等版本化迁移，再执行生产更新。
+
+### ⚠️ 本次升级：DB schema 变更（破坏性，需一次性处理）
+
+本次版本新增 `feedback.is_demo`、`admin_user.session_version` 等列，且未带自动迁移。
+**已部署的旧库直接升级会在访问后台/提交时报错**。一次性处理步骤：
+
+```bash
+cd /opt/bove-anonymous-box
+docker compose down
+cp data/database.db "data/database.db.bak-$(date +%F)"   # 备份（若已有真实反馈，务必先备份）
+rm -f data/database.db                                    # 删除旧库，应用会按新 schema 重建
+tar xzf bove-anonymous-box.tar.gz                         # 解压覆盖新代码
+docker compose up -d --build
+```
+
+- 若旧库里**已有需保留的真实反馈**：先停止升级，单独处理迁移（例如手工 `ALTER TABLE`），**不要直接删库**。
+- 若只是最初部署、还没收真实数据：直接删库重建即可，无数据损失。
+- 重建后管理员账号仍按 `.env` 的 `ADMIN_USERNAME/ADMIN_PASSWORD` 自动创建。
 
 ### 1. 开发机：重新打包
 
@@ -83,7 +101,8 @@ cd /opt/bove-anonymous-box
 tar xzf bove-anonymous-box.tar.gz     # 仅覆盖 app/、Dockerfile、nginx/ 等代码文件
 ```
 
-包内**不含** `.env`、`data/database.db`、`.venv`，因此配置与数据库原样保留。
+包内**不含** `.env`、`data/database.db`、`.venv`。尚未上线的开发环境若模型发生变化，
+请备份后删除开发用 `data/database.db`，让应用按最新模型重新创建。
 
 ### 3. 重建并重启
 
@@ -97,7 +116,7 @@ docker compose up -d --build
 ### 4. 验证
 
 ```bash
-docker compose logs --tail=50 app     # 检查启动日志（密钥校验、迁移、无报错）
+docker compose logs --tail=50 app     # 检查启动日志（密钥校验、建表、无报错）
 curl http://localhost/health          # {"status":"ok"}
 ```
 
@@ -127,7 +146,7 @@ docker image prune -f
    docker compose up -d --build
    ```
 
-数据库迁移均为**加列、向后兼容**，回滚到旧代码一般可正常运行；如不放心，用备份的 `database.db.bak` 还原。
+代码与数据库 schema 必须配套回滚；在正式引入版本化迁移前，请同时还原对应版本的数据库备份。
 
 ---
 

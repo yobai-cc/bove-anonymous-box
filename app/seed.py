@@ -1,7 +1,6 @@
-"""首次启动种子：默认反馈类型 + 示例精选反馈（仅在对应表为空时执行，幂等）。
+"""首次启动种子：默认类型始终写入；演示反馈仅在显式开启时写入。
 
-示例反馈与真实反馈无差别（不做标记），用于新部署首页/大屏即时有内容、营造活力。
-已上线有真实数据的库不会被动到（feedback 表非空即跳过）。
+演示反馈带 is_demo 标记，默认关闭，不污染生产统计。
 """
 import hashlib
 import secrets
@@ -10,7 +9,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.config import DEFAULT_CATEGORIES, FEEDBACK_NO_PREFIX
+from app.config import DEFAULT_CATEGORIES, FEEDBACK_NO_PREFIX, settings
 from app.models.category import Category
 from app.models.feedback import ContentHash, Feedback
 from app.models.log import FeedbackLog
@@ -50,7 +49,8 @@ _SAMPLES = [
 
 def seed_if_empty(db: Session) -> None:
     seed_categories_if_empty(db)
-    seed_samples_if_empty(db)
+    if settings.seed_demo_data:
+        seed_samples_if_empty(db)
 
 
 def seed_categories_if_empty(db: Session) -> None:
@@ -86,7 +86,7 @@ def seed_samples_if_empty(db: Session) -> None:
     today = datetime.utcnow().strftime("%Y%m%d")
     now = datetime.utcnow()
     anon_id = anon.id
-    # 把示例分散在过去数天：更像真实积累，且不计入「近 1 分钟/1 小时」全局限流
+    # 把演示数据分散在过去数天，不触发当前的高流量验证码阈值。
     spread = len(_SAMPLES)
     for i, (category, title, content, reply) in enumerate(_SAMPLES):
         when = now - timedelta(days=spread - i, hours=i)
@@ -101,6 +101,7 @@ def seed_samples_if_empty(db: Session) -> None:
             need_reply=True,
             reply=reply,
             featured=True,
+            is_demo=True,
             featured_at=when,
             created_at=when,
             updated_at=when,
