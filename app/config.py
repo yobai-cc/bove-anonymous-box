@@ -24,8 +24,10 @@ class Settings(BaseSettings):
     cookie_name: str = "bove_anonymous_token"
     # 按规格 HttpOnly=False；如更看重安全可改 True，不影响匿名性
     anon_cookie_httponly: bool = False
-    # 启用 HTTPS 时置 true，session/匿名 cookie 自动 Secure
+# 启用 HTTPS 时置 true，session/匿名 cookie 自动 Secure
     secure_cookies: bool = False
+    # 开源仓库地址（页脚展示，可换为你 fork 的地址）
+    repo_url: str = "https://github.com/yobai-cc/bove-anonymous-box"
 
 
 settings = Settings()
@@ -40,8 +42,8 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATABASE_PATH = DATA_DIR / "database.db"
 DATABASE_URL = f"sqlite:///{DATABASE_PATH.as_posix()}"
 
-# --- 反馈类型 ---
-CATEGORIES = [
+# --- 反馈类型（默认种子；运行时由管理员在后台增删改，存 category 表）---
+DEFAULT_CATEGORIES = [
     "业务流程优化",
     "管理改善建议",
     "团队建设",

@@ -50,15 +50,19 @@ def test_number_survives_delete(client):
         c = TestClient(app, follow_redirects=False)  # 新 cookie => 新匿名用户，避开 per-user 限频
         return _no(c.post("/submit", data={**VALID, "content": content}, headers=HTML).headers["location"])
 
+    seqs = []
     for i in range(3):
-        _fresh_no(f"第{i}条独立内容，长度足够独一无二{i}号")
+        no = _fresh_no(f"第{i}条独立内容，长度足够独一无二{i}号")
+        seqs.append(int(FEEDBACK_NO_RE.search(no).group(1)))
     _login(client)
     listing = client.get("/admin/feedback", headers=HTML).text
     fid = int(re.search(r"/admin/feedback/(\d+)", listing).group(1))
     client.post(f"/admin/feedback/{fid}/delete", data={}, headers=HTML)
 
     no4 = _fresh_no("第四条独立内容，长度足够独一无二四号")
-    assert FEEDBACK_NO_RE.search(no4).group(1) == "000004"  # 计数表递增，不回退/不冲突
+    s4 = int(FEEDBACK_NO_RE.search(no4).group(1))
+    # 计数表单调递增：删号后再提交 = 上一条 + 1，不回退、不重用被删号
+    assert s4 == seqs[-1] + 1
 
 
 # ---------- #3 默认/弱密钥拒绝 ----------
@@ -143,13 +147,17 @@ def test_get_does_not_create_anon_user(client):
     from app.database import SessionLocal
     from app.models.user import AnonymousUser
 
+    db = SessionLocal()
+    before = db.query(AnonymousUser).count()
+    db.close()
+
     client.get("/")
     client.get("/wall")
+
     db = SessionLocal()
-    try:
-        assert db.query(AnonymousUser).count() == 0
-    finally:
-        db.close()
+    after = db.query(AnonymousUser).count()
+    db.close()
+    assert after == before  # GET 不新增匿名用户行（种子会预置一个演示用户，作为基线）
 
 
 # ---------- #8 CSRF：错误 Origin 被拒 ----------

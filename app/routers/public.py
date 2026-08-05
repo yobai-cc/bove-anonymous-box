@@ -8,13 +8,14 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import schemas
-from app.config import CATEGORIES, CONTENT_MAX, FEEDBACK_NO_PREFIX, STATUS_LABELS
+from app.config import CONTENT_MAX, FEEDBACK_NO_PREFIX, STATUS_LABELS
 from app.database import get_db
 from app.models.feedback import ContentHash, Feedback
 from app.models.log import FeedbackLog
 from app.models.user import AnonymousUser
 from app.services import captcha as captcha_service
 from app.services.anonymous import get_or_create_user, issue_token, set_anonymous_cookie
+from app.services.category import category_names
 from app.services.duplicate import check_duplicate, hash_content
 from app.templating import templates
 
@@ -43,7 +44,7 @@ def _render_index(
         request,
         "index.html",
         {
-            "categories": CATEGORIES,
+            "categories": category_names(db),
             "content_max": CONTENT_MAX,
             "error": error,
             "form": form or {},
@@ -88,7 +89,7 @@ def submit(
     show_captcha = bool(request.session.get("captcha_required"))
 
     # 1) 基本校验
-    err = schemas.validate_submission(category, title, content)
+    err = schemas.validate_submission(category, title, content, category_names(db))
     if err:
         anon = get_or_create_user(db, token)
         return set_anonymous_cookie(

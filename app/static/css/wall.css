@@ -1,35 +1,41 @@
-/* BOVE 大屏（/wall）- 深色全屏展示，适合办公室电视 */
+/* BOVE 大屏（/wall）- 明亮「清新柔和」风，与主站一致。
+   支持可选背景图：把生图保存为 /static/img/wall-bg.png 即自动启用；未提供时使用浅色渐变兜底。 */
 .wall-body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(1200px 800px at 50% -10%, #244e78 0%, #12223a 55%, #0b1626 100%);
-  color: #eaf2fb;
+  color: #243140;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background:
+    url("/static/img/wall-bg.png") center top / cover no-repeat,
+    radial-gradient(60% 50% at 12% 8%, rgba(56, 189, 248, .14), transparent 60%),
+    radial-gradient(55% 45% at 92% 16%, rgba(52, 211, 153, .14), transparent 60%),
+    radial-gradient(70% 60% at 78% 100%, rgba(56, 189, 248, .12), transparent 60%),
+    #f8fafc;
 }
-
-/* 浮动点子背景层（居于轮播等内容之下，仅填充空白区域） */
-.wall-ideas { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: .85; }
-.wall-header, .wall-main, .wall-footer { position: relative; z-index: 1; }
 
 .wall-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.5rem 2.5rem;
+  padding: 1.4rem 2.5rem;
   gap: 1rem;
+  position: relative;
+  z-index: 1;
 }
-.wall-brand { font-weight: 800; letter-spacing: 2px; color: #6fb6ff; font-size: 1.15rem; }
-.wall-title { font-size: 1.5rem; font-weight: 700; letter-spacing: 1px; }
+.wall-brand { font-weight: 800; letter-spacing: 2px; color: #0284c7; font-size: 1.15rem; }
+.wall-title { font-size: 1.5rem; font-weight: 800; letter-spacing: 1px; color: #0f172a; }
 .wall-clock {
   font-family: "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 1.5rem; font-weight: 700; color: #9fd0ff;
-  background: #ffffff14; padding: .35rem .9rem; border-radius: 10px;
+  font-size: 1.5rem; font-weight: 700; color: #0284c7;
+  background: rgba(255, 255, 255, .7);
+  border: 1px solid #e7eef6;
+  padding: .35rem .9rem; border-radius: 12px;
 }
 
-.wall-main { flex: 1 1 auto; min-height: 0; padding: 0 2.5rem 1rem; }
+.wall-main { flex: 1 1 auto; min-height: 0; padding: 0 2.5rem 1rem; position: relative; z-index: 1; }
 .wall-main .carousel,
 .wall-main .carousel-inner,
 .wall-main .carousel-item { height: 100%; }
@@ -47,9 +53,9 @@
 }
 .wall-badge {
   align-self: center;
-  background: #ffffff1f;
-  color: #cfe6ff;
-  border: 1px solid #ffffff2b;
+  background: linear-gradient(135deg, rgba(56, 189, 248, .16), rgba(52, 211, 153, .16));
+  color: #0284c7;
+  border: 1px solid #cfe8f2;
   padding: .35rem 1rem;
   border-radius: 999px;
   font-size: 1.05rem;
@@ -60,12 +66,12 @@
   font-weight: 800;
   line-height: 1.25;
   margin: 0;
-  color: #ffffff;
+  color: #0f172a;
 }
 .wall-content {
   font-size: clamp(1.2rem, 2.4vw, 1.9rem);
   line-height: 1.6;
-  color: #e6eefb;
+  color: #334155;
   max-height: 34vh;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -73,24 +79,35 @@
 .wall-reply {
   align-self: center;
   width: min(900px, 92%);
-  background: linear-gradient(135deg, #0ea5e9, #10b981);
+  background: rgba(255, 255, 255, .8);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid #e7eef6;
+  border-left: 6px solid #34d399;
   border-radius: 18px;
   padding: 1.3rem 1.8rem;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .1);
   text-align: left;
 }
-.wall-reply-tag { font-weight: 700; color: #d8ecff; margin-bottom: .5rem; font-size: 1.1rem; }
-.wall-reply .text-prewrap { font-size: clamp(1.1rem, 2vw, 1.6rem); line-height: 1.55; }
-.wall-date { color: #8fb4dd; font-size: 1rem; margin-top: .5rem; }
+.wall-reply-tag { font-weight: 700; color: #059669; margin-bottom: .5rem; font-size: 1.1rem; }
+.wall-reply .text-prewrap { font-size: clamp(1.1rem, 2vw, 1.6rem); line-height: 1.55; color: #334155; }
+.wall-date { color: #64748b; font-size: 1rem; margin-top: .5rem; }
 
-.wall-empty { text-align: center; margin: auto; color: #bcd2ee; }
+.wall-empty { text-align: center; margin: auto; color: #64748b; }
 .wall-empty-mark { font-size: 4rem; margin-bottom: 1rem; }
-.wall-empty-sub { color: #88a6c8; }
+.wall-empty-sub { color: #94a3b8; }
 
 .wall-footer {
   text-align: center;
   padding: 1rem;
-  color: #6f93b8;
+  color: #64748b;
   font-size: .95rem;
   letter-spacing: .5px;
+  position: relative;
+  z-index: 1;
 }
+.wall-footer a { color: #0284c7; text-decoration: none; font-weight: 600; }
+.wall-footer a:hover { text-decoration: underline; }
+
+/* 浮动点子背景层（居于轮播等内容之下，仅填充空白区域） */
+.wall-ideas { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: .9; }

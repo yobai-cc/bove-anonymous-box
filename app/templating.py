@@ -1,7 +1,7 @@
 """单一 Jinja2Templates 实例：注册全局变量与过滤器，供各路由复用。"""
 from fastapi.templating import Jinja2Templates
 
-from app.config import STATUS_LABELS, TEMPLATES_DIR
+from app.config import STATUS_LABELS, TEMPLATES_DIR, settings
 from urllib.parse import urlencode
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -31,6 +31,7 @@ def status_badge_class(status: str) -> str:
 templates.env.filters["fmt_dt"] = fmt_dt
 templates.env.globals["STATUS_LABELS"] = STATUS_LABELS
 templates.env.globals["status_badge_class"] = status_badge_class
+templates.env.globals["REPO_URL"] = settings.repo_url
 
 
 def _query_string(filters: dict, page: int) -> str:

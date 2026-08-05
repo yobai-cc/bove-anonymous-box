@@ -57,6 +57,15 @@ async def lifespan(app: FastAPI):
     validate_secret_key()
     init_db()
     bootstrap_admin()
+    # 首次启动种子：默认反馈类型 + 示例精选反馈（仅在对应表为空时执行）
+    from app.database import SessionLocal
+    from app.seed import seed_if_empty
+
+    db = SessionLocal()
+    try:
+        seed_if_empty(db)
+    finally:
+        db.close()
     yield
 
 

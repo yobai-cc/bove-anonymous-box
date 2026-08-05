@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}反馈类型 · 管理后台{% endblock %}
+{% block nav_extra %}
+<li class="nav-item"><a class="nav-link" href="/admin">管理后台</a></li>
+<li class="nav-item"><a class="nav-link active" href="/admin/categories">类型</a></li>
+<li class="nav-item"><a class="nav-link" href="/admin/password">改密</a></li>
+<li class="nav-item"><a class="nav-link" href="/admin/logout">退出 ({{ admin }})</a></li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h2 class="admin-title mb-0">反馈类型</h2>
+  <a href="/admin" class="btn btn-outline-secondary btn-sm">返回概览</a>
+</div>
+
+<p class="text-muted small mb-3">这里的类型用于员工提交表单与列表筛选。重命名会同步到已有反馈；有反馈引用的类型无法删除。</p>
+
+{% if error %}
+<div class="alert alert-danger py-2">{{ error }}</div>
+{% endif %}
+
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="post" action="/admin/categories/add" class="row g-2 align-items-end">
+      <div class="col-sm-8">
+        <label class="form-label small mb-1">新增类型</label>
+        <input name="name" class="form-control" maxlength="32" placeholder="如：培训发展" required>
+      </div>
+      <div class="col-sm-4 d-grid">
+        <button class="btn btn-primary" type="submit">添加</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>类型</th><th>反馈数</th><th style="width:1%;">操作</th></tr></thead>
+      <tbody>
+      {% for c in categories %}
+        <tr>
+          <td>
+            <form method="post" action="/admin/categories/{{ c.id }}/edit" class="d-flex gap-2">
+              <input name="name" class="form-control form-control-sm" maxlength="32" value="{{ c.name }}" required>
+              <button class="btn btn-outline-primary btn-sm" type="submit">保存</button>
+            </form>
+          </td>
+          <td>{{ counts.get(c.name, 0) }}</td>
+          <td>
+            <form method="post" action="/admin/categories/{{ c.id }}/delete"
+                  onsubmit="return confirm('确认删除类型「{{ c.name }}」？');">
+              <button class="btn btn-outline-danger btn-sm" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3" class="text-center text-muted py-4">暂无类型</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

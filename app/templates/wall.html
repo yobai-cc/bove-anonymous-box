@@ -14,7 +14,7 @@
 <body class="wall-body">
   {% if items %}
   <div class="wall-ideas" aria-hidden="true">
-    {% for f in items[:12] %}{{ ideas.bubble(f, loop.index0, theme='dark') }}{% endfor %}
+    {% for f in items[:12] %}{{ ideas.bubble(f, loop.index0, theme='light') }}{% endfor %}
   </div>
   {% endif %}
 
@@ -55,7 +55,7 @@
     {% endif %}
   </main>
 
-  <footer class="wall-footer">本系统不记录任何身份信息 · 匿名表达，认真倾听</footer>
+  <footer class="wall-footer">本系统不记录任何身份信息 · 匿名表达，认真倾听 · <a href="{{ REPO_URL }}" target="_blank" rel="noopener">开源仓库 ↗</a></footer>
 
   <script src="/static/vendor/bootstrap.bundle.min.js"></script>
   <script>

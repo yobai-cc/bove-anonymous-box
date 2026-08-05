@@ -3,15 +3,17 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from app.config import CATEGORIES, DATA_DIR, LOGIN_LOCK_MINUTES, LOGIN_MAX_ATTEMPTS, PASSWORD_MIN_LEN, STATUSES
+from app.config import DATA_DIR, LOGIN_LOCK_MINUTES, LOGIN_MAX_ATTEMPTS, PASSWORD_MIN_LEN, STATUSES
 from app.database import get_db
 from app.deps import require_admin, verify_same_origin
+from app.models.category import Category
 from app.models.feedback import Feedback
 from app.models.log import FeedbackLog
 from app.security import hash_password, verify_password
+from app.services.category import category_names
 from app.templating import templates
 
 router = APIRouter(prefix="/admin")
@@ -195,7 +197,7 @@ def feedback_list(
         "admin/list.html",
         {
             "items": items,
-            "categories": CATEGORIES,
+            "categories": category_names(db),
             "statuses": STATUSES,
             "filters": {"status": status, "category": category, "q": q, "featured": featured},
             "page": page,
@@ -311,3 +313,101 @@ def toggle_feature(
     ))
     db.commit()
     return RedirectResponse(url=f"/admin/feedback/{fid}", status_code=303)
+
+
+# ---------------- 反馈类型管理 ----------------
+
+def _category_counts(db: Session) -> dict:
+    rows = db.execute(
+        select(Feedback.category, func.count(Feedback.id)).group_by(Feedback.category)
+    ).all()
+    return {cat: cnt for cat, cnt in rows}
+
+
+@router.get("/categories")
+def categories_page(
+    request: Request,
+    admin: str = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    cats = db.scalars(select(Category).order_by(Category.sort_order, Category.name)).all()
+    return templates.TemplateResponse(
+        request, "admin/categories.html",
+        {"categories": cats, "counts": _category_counts(db), "error": None, "admin": admin},
+    )
+
+
+@router.post("/categories/add")
+def category_add(
+    request: Request,
+    name: str = Form(...),
+    admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
+    db: Session = Depends(get_db),
+):
+    name = (name or "").strip()
+    cats = db.scalars(select(Category).order_by(Category.sort_order, Category.name)).all()
+    if not name or len(name) > 32:
+        return _categories_response(request, db, cats, "类型名不能为空且不超过 32 字", admin)
+    if any(c.name == name for c in cats):
+        return _categories_response(request, db, cats, "该类型已存在", admin)
+    db.add(Category(name=name, sort_order=(cats[-1].sort_order if cats else 0) + 1))
+    db.commit()
+    return RedirectResponse(url="/admin/categories", status_code=303)
+
+
+@router.post("/categories/{cid}/edit")
+def category_edit(
+    request: Request,
+    cid: int,
+    name: str = Form(...),
+    admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
+    db: Session = Depends(get_db),
+):
+    new = (name or "").strip()
+    cat = db.get(Category, cid)
+    cats = db.scalars(select(Category).order_by(Category.sort_order, Category.name)).all()
+    if not cat:
+        raise HTTPException(status_code=404, detail="类型不存在")
+    if not new or len(new) > 32:
+        return _categories_response(request, db, cats, "类型名不能为空且不超过 32 字", admin)
+    if any(c.name == new and c.id != cid for c in cats):
+        return _categories_response(request, db, cats, "该类型已存在", admin)
+    old = cat.name
+    cat.name = new
+    if old != new:
+        # 同步历史反馈，避免成孤儿
+        db.execute(text("UPDATE feedback SET category = :new WHERE category = :old"), {"new": new, "old": old})
+    db.commit()
+    return RedirectResponse(url="/admin/categories", status_code=303)
+
+
+@router.post("/categories/{cid}/delete")
+def category_delete(
+    request: Request,
+    cid: int,
+    admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
+    db: Session = Depends(get_db),
+):
+    cat = db.get(Category, cid)
+    cats = db.scalars(select(Category).order_by(Category.sort_order, Category.name)).all()
+    if not cat:
+        raise HTTPException(status_code=404, detail="类型不存在")
+    in_use = db.scalar(select(func.count(Feedback.id)).where(Feedback.category == cat.name)) or 0
+    if in_use:
+        return _categories_response(
+            request, db, cats,
+            f"该类型下有 {in_use} 条反馈，无法删除（请先在列表中改这些反馈的类型或删除）", admin,
+        )
+    db.delete(cat)
+    db.commit()
+    return RedirectResponse(url="/admin/categories", status_code=303)
+
+
+def _categories_response(request, db, cats, error, admin):
+    return templates.TemplateResponse(
+        request, "admin/categories.html",
+        {"categories": cats, "counts": _category_counts(db), "error": error, "admin": admin},
+    )
