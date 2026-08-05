@@ -1,6 +1,6 @@
 # BOVE 匿名意见箱
 
-> **v1.0** · [更新日志](https://github.com/yobai-cc/bove-anonymous-box/releases) · [部署说明](DEPLOY.md)
+> **v1.0** · [MIT License](LICENSE) · [更新日志](https://github.com/yobai-cc/bove-anonymous-box/releases) · [部署说明](DEPLOY.md)
 
 面向公司内部的**匿名**意见反馈与闭环管理平台。不记录任何身份信息（姓名 / 账号 / IP / 设备），仅以匿名 token 区分会话，配套多级防刷屏策略与管理后台。
 
