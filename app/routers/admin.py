@@ -1,17 +1,17 @@
-"""管理后台路由：登录 / 仪表盘 / 列表 / 详情 / 状态·回复·删除。"""
-from datetime import datetime
+"""管理后台路由：登录 / 仪表盘 / 列表 / 详情 / 状态·回复·删除 / 改密。"""
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.config import CATEGORIES, STATUSES
+from app.config import CATEGORIES, DATA_DIR, LOGIN_LOCK_MINUTES, LOGIN_MAX_ATTEMPTS, PASSWORD_MIN_LEN, STATUSES
 from app.database import get_db
 from app.deps import require_admin, verify_same_origin
 from app.models.feedback import Feedback
 from app.models.log import FeedbackLog
-from app.security import verify_password
+from app.security import hash_password, verify_password
 from app.templating import templates
 
 router = APIRouter(prefix="/admin")
@@ -41,10 +41,37 @@ def login_submit(
     from app.models.admin import AdminUser
 
     admin = db.scalar(select(AdminUser).where(AdminUser.username == username.strip()))
+    now = datetime.utcnow()
+
+    # 锁定中：即便密码正确也拒绝
+    if admin and admin.locked_until and admin.locked_until > now:
+        wait = int((admin.locked_until - now).total_seconds() // 60) + 1
+        return templates.TemplateResponse(
+            request, "admin/login.html",
+            {"error": f"账号已锁定，请约 {wait} 分钟后再试", "next": next},
+        )
+
     if not admin or not verify_password(password, admin.password_hash):
+        # 失败计数与锁定
+        if admin:
+            admin.failed_login_count = (admin.failed_login_count or 0) + 1
+            if admin.failed_login_count >= LOGIN_MAX_ATTEMPTS:
+                admin.locked_until = now + timedelta(minutes=LOGIN_LOCK_MINUTES)
+                admin.failed_login_count = 0
+                db.commit()
+                return templates.TemplateResponse(
+                    request, "admin/login.html",
+                    {"error": f"连续失败次数过多，已锁定 {LOGIN_LOCK_MINUTES} 分钟", "next": next},
+                )
+            db.commit()
         return templates.TemplateResponse(
             request, "admin/login.html", {"error": "用户名或密码错误", "next": next}
         )
+
+    # 成功：清零
+    admin.failed_login_count = 0
+    admin.locked_until = None
+    db.commit()
     request.session["admin"] = admin.username
     target = next if next.startswith("/admin") else "/admin"
     return RedirectResponse(url=target, status_code=303)
@@ -54,6 +81,54 @@ def login_submit(
 def logout(request: Request):
     request.session.clear()
     return RedirectResponse(url="/admin/login", status_code=303)
+
+
+# ---------------- 改密 ----------------
+
+@router.get("/password")
+def password_form(request: Request, admin: str = Depends(require_admin)):
+    return templates.TemplateResponse(
+        request, "admin/password.html", {"error": None, "success": None, "admin": admin}
+    )
+
+
+@router.post("/password")
+def password_change(
+    request: Request,
+    old_password: str = Form(...),
+    new_password: str = Form(...),
+    confirm: str = Form(...),
+    admin: str = Depends(require_admin),
+    _origin: None = Depends(verify_same_origin),
+    db: Session = Depends(get_db),
+):
+    from app.models.admin import AdminUser
+
+    user = db.scalar(select(AdminUser).where(AdminUser.username == admin))
+    if not user or not verify_password(old_password, user.password_hash):
+        return templates.TemplateResponse(
+            request, "admin/password.html", {"error": "原密码错误", "success": None, "admin": admin}
+        )
+    if len(new_password) < PASSWORD_MIN_LEN:
+        return templates.TemplateResponse(
+            request, "admin/password.html",
+            {"error": f"新密码至少 {PASSWORD_MIN_LEN} 位", "success": None, "admin": admin},
+        )
+    if new_password != confirm:
+        return templates.TemplateResponse(
+            request, "admin/password.html", {"error": "两次输入的新密码不一致", "success": None, "admin": admin}
+        )
+
+    user.password_hash = hash_password(new_password)
+    db.commit()
+    # 改密成功后删除初始明文密码文件（若存在）
+    try:
+        (DATA_DIR / "admin_password.txt").unlink()
+    except FileNotFoundError:
+        pass
+    return templates.TemplateResponse(
+        request, "admin/password.html", {"error": None, "success": "密码已更新", "admin": admin}
+    )
 
 
 # ---------------- 仪表盘 ----------------

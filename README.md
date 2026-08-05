@@ -114,7 +114,8 @@ pytest -q
 - 仪表盘统计（今日 / 待处理 / 处理中 / 已完成 / 异常）
 - 列表筛选（状态、类型、关键词、仅看精选）与分页
 - 详情：改状态、回复、**加入/取消精选**、删除（带操作历史日志）
-- 所有写操作校验 `Origin`（CSRF 防护），密码 bcrypt 存储
+- **修改密码**（`/admin/password`）：改密成功后自动删除初始密码文件 `data/admin_password.txt`
+- 所有写操作校验 `Origin`（CSRF 防护）；密码 bcrypt 存储；**连续 5 次登录失败锁定 5 分钟**
 
 ### 精选大屏（亮点）
 - 管理员可将高质量反馈「加入精选」
@@ -129,6 +130,7 @@ pytest -q
 - **密钥强制**：启动校验 `SECRET_KEY`——默认值或 < 32 位将拒绝启动（除非 `ALLOW_INSECURE_SECRET=true`，仅限开发/测试）。
 - **验证码**：答案不再下发客户端，仅存服务端 HMAC(nonce+answer)。
 - **CSRF**：后台状态变更接口校验同源 `Origin`/`Referer`。
+- **登录限流**：连续 5 次失败锁定账号 5 分钟，防止密码穷举。
 - nginx `access_log off`，且**不转发** `X-Forwarded-For` 等可识别头；uvicorn `--no-access-log`。
 - 数据库无任何提交者身份字段（`anonymous_user` 仅存 token 哈希）。
 

@@ -180,3 +180,77 @@ def test_admin_csrf_same_origin_ok(client):
         headers={**HTML, "Origin": "http://testserver"},
     )
     assert r.status_code == 303
+
+
+# ---------- 观察项：登录限流 ----------
+
+def test_login_lockout(client):
+    for _ in range(5):
+        r = client.post(
+            "/admin/login",
+            data={"username": "admin", "password": "wrong", "next": ""},
+            headers=HTML,
+        )
+        assert r.status_code == 200
+    # 连续失败达上限后，即便密码正确也处于锁定态
+    r = client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "testpass123", "next": ""},
+        headers=HTML,
+    )
+    assert r.status_code == 200
+    assert "锁定" in r.text
+
+
+# ---------- 观察项：后台改密 ----------
+
+def test_password_change(client):
+    _login(client)
+    r = client.post(
+        "/admin/password",
+        data={"old_password": "testpass123", "new_password": "newpass8", "confirm": "newpass8"},
+        headers=HTML,
+    )
+    assert r.status_code == 200
+    assert "密码已更新" in r.text
+
+    client.get("/admin/logout", headers=HTML)
+    # 旧密码失败
+    r = client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "testpass123", "next": ""},
+        headers=HTML,
+    )
+    assert "用户名或密码错误" in r.text
+    # 新密码成功
+    r = client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "newpass8", "next": ""},
+        headers=HTML,
+    )
+    assert r.status_code == 303
+
+
+def test_password_change_validates(client):
+    _login(client)
+    # 原密码错误
+    r = client.post(
+        "/admin/password",
+        data={"old_password": "wrong", "new_password": "newpass8", "confirm": "newpass8"},
+        headers=HTML,
+    )
+    assert "原密码错误" in r.text
+    # 新密码过短
+    r = client.post(
+        "/admin/password",
+        data={"old_password": "testpass123", "new_password": "123", "confirm": "123"},
+        headers=HTML,
+    )
+    assert "至少" in r.text
+    # 两次不一致
+    r = client.post(
+        "/admin/password",
+        data={"old_password": "testpass123", "new_password": "newpass8", "confirm": "mismatch9"},
+        headers=HTML,
+    )
+    assert "不一致" in r.text

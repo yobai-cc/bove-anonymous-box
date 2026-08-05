@@ -81,6 +81,11 @@ GLOBAL_RATE_PER_HOUR = 100
 SECRET_KEY_MIN_LEN = 32
 DEFAULT_SECRET_SENTINEL = "dev-insecure-change-me"
 
+# --- 登录限流 ---
+LOGIN_MAX_ATTEMPTS = 5     # 连续失败 N 次后锁定
+LOGIN_LOCK_MINUTES = 5     # 锁定时长
+PASSWORD_MIN_LEN = 8       # 改密时新密码最小长度
+
 # --- 内容长度 ---
 CONTENT_MIN = 10
 CONTENT_MAX = 5000

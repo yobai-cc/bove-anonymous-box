@@ -61,3 +61,12 @@ def _ensure_columns() -> None:
                     text("UPDATE feedback SET query_token = :t WHERE id = :id"),
                     {"t": secrets.token_hex(16), "id": fid},
                 )
+
+    # admin_user：登录限流相关列
+    if "admin_user" in insp.get_table_names():
+        a_cols = {c["name"] for c in insp.get_columns("admin_user")}
+        with engine.begin() as conn:
+            if "failed_login_count" not in a_cols:
+                conn.execute(text("ALTER TABLE admin_user ADD COLUMN failed_login_count INTEGER DEFAULT 0"))
+            if "locked_until" not in a_cols:
+                conn.execute(text("ALTER TABLE admin_user ADD COLUMN locked_until DATETIME"))
